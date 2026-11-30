@@ -7,6 +7,8 @@
         'unpaid' => 'bg-rose-50 text-rose-700 ring-rose-200',
         'partial' => 'bg-amber-50 text-amber-700 ring-amber-200',
         'paid' => 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+        'refund_due' => 'bg-amber-50 text-amber-700 ring-amber-200',
+        'closed' => 'bg-slate-100 text-slate-600 ring-slate-200',
     ];
     $filtersOn = request()->filled('q') || request()->filled('status') || request()->filled('property_id');
 
@@ -174,16 +176,22 @@
                                         </td>
 
                                         <td class="px-5 py-4">
-                                            @if (in_array($reservation->status, ['cancelled', 'no_show'], true))
+                                            @php $payStatus = $reservation->paymentStatus(); @endphp
+
+                                            @if ($payStatus === 'closed')
                                                 <span class="text-sm text-slate-400">-</span>
                                             @else
-                                                @php $payStatus = $reservation->paymentStatus(); @endphp
                                                 <span class="rounded-full px-2.5 py-1 text-xs font-medium ring-1 {{ $payStyles[$payStatus] }}">
                                                     {{ \App\Models\Reservation::paymentStatuses()[$payStatus] }}
                                                 </span>
+
                                                 @if (in_array($payStatus, ['unpaid', 'partial'], true))
                                                     <div class="mt-1 text-xs text-slate-400">
                                                         Balance {{ $reservation->currency }} {{ number_format($reservation->balanceCents() / 100, 2) }}
+                                                    </div>
+                                                @elseif ($payStatus === 'refund_due')
+                                                    <div class="mt-1 text-xs text-amber-600">
+                                                        Refund {{ $reservation->currency }} {{ number_format($reservation->paidCents() / 100, 2) }}
                                                     </div>
                                                 @endif
                                             @endif

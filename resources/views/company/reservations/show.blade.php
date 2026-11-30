@@ -228,21 +228,36 @@
                             'unpaid' => 'bg-rose-50 text-rose-700 ring-rose-200',
                             'partial' => 'bg-amber-50 text-amber-700 ring-amber-200',
                             'paid' => 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+                            'refund_due' => 'bg-amber-50 text-amber-700 ring-amber-200',
+                            'closed' => 'bg-slate-100 text-slate-600 ring-slate-200',
                         ];
                         $totalCents = $reservation->totalCents();
                         $paidCents = $reservation->paidCents();
+                        $refundedCents = $reservation->refundedCents();
                         $balanceCents = $reservation->balanceCents();
+                        $isClosedBooking = in_array($reservation->status, ['cancelled', 'no_show'], true);
                         $payable = in_array($reservation->status, ['confirmed', 'checked_in', 'checked_out'], true);
                         $todayDate = now($reservation->property?->timezone ?? config('app.timezone'))->toDateString();
                         $payInput = 'w-full rounded-xl border-slate-200 bg-slate-50 text-sm text-slate-700 shadow-none focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100';
+                        $payTh = 'px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-indigo-900/60';
                     @endphp
 
                     <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h4 class="text-sm font-semibold text-indigo-700">Payments</h4>
-                            <span class="rounded-full px-3 py-1 text-xs font-semibold ring-1 {{ $payStyles[$payStatus] }}">
-                                {{ \App\Models\Reservation::paymentStatuses()[$payStatus] }}
-                            </span>
+
+                            <div class="flex items-center gap-2">
+                                <span class="rounded-full px-3 py-1 text-xs font-semibold ring-1 {{ $payStyles[$payStatus] }}">
+                                    {{ \App\Models\Reservation::paymentStatuses()[$payStatus] }}
+                                </span>
+
+                                @if ($totalCents > 0)
+                                    <a href="{{ route('company.reservations.invoice', $reservation) }}"
+                                        class="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-100 transition hover:bg-indigo-100">
+                                        Invoice
+                                    </a>
+                                @endif
+                            </div>
                         </div>
 
                         <div class="mt-4 grid grid-cols-3 gap-3">
@@ -251,13 +266,24 @@
                                 <p class="mt-1 text-base font-bold text-slate-800">{{ $reservation->currency }} {{ number_format($totalCents / 100, 2) }}</p>
                             </div>
                             <div class="rounded-xl bg-emerald-50/70 px-4 py-3">
-                                <p class="text-xs uppercase tracking-wide text-emerald-700/70">Paid</p>
+                                <p class="text-xs uppercase tracking-wide text-emerald-700/70">Paid (net)</p>
                                 <p class="mt-1 text-base font-bold text-emerald-700">{{ $reservation->currency }} {{ number_format($paidCents / 100, 2) }}</p>
+                                @if ($refundedCents > 0)
+                                    <p class="text-xs text-emerald-700/70">after refunds of {{ number_format($refundedCents / 100, 2) }}</p>
+                                @endif
                             </div>
-                            <div class="rounded-xl {{ $balanceCents > 0 ? 'bg-rose-50/70' : 'bg-slate-50' }} px-4 py-3">
-                                <p class="text-xs uppercase tracking-wide {{ $balanceCents > 0 ? 'text-rose-700/70' : 'text-slate-400' }}">Balance</p>
-                                <p class="mt-1 text-base font-bold {{ $balanceCents > 0 ? 'text-rose-700' : 'text-slate-800' }}">{{ $reservation->currency }} {{ number_format($balanceCents / 100, 2) }}</p>
-                            </div>
+
+                            @if ($isClosedBooking)
+                                <div class="rounded-xl {{ $paidCents > 0 ? 'bg-amber-50/70' : 'bg-slate-50' }} px-4 py-3">
+                                    <p class="text-xs uppercase tracking-wide {{ $paidCents > 0 ? 'text-amber-700/70' : 'text-slate-400' }}">Refund due</p>
+                                    <p class="mt-1 text-base font-bold {{ $paidCents > 0 ? 'text-amber-700' : 'text-slate-800' }}">{{ $reservation->currency }} {{ number_format($paidCents / 100, 2) }}</p>
+                                </div>
+                            @else
+                                <div class="rounded-xl {{ $balanceCents > 0 ? 'bg-rose-50/70' : 'bg-slate-50' }} px-4 py-3">
+                                    <p class="text-xs uppercase tracking-wide {{ $balanceCents > 0 ? 'text-rose-700/70' : 'text-slate-400' }}">Balance</p>
+                                    <p class="mt-1 text-base font-bold {{ $balanceCents > 0 ? 'text-rose-700' : 'text-slate-800' }}">{{ $reservation->currency }} {{ number_format($balanceCents / 100, 2) }}</p>
+                                </div>
+                            @endif
                         </div>
 
                         @if ($payable && $totalCents > 0 && $balanceCents > 0)
@@ -306,24 +332,88 @@
                                     </button>
                                 </div>
                             </form>
-                        @elseif (! $payable)
-                            <p class="mt-5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">Payments cannot be added to a cancelled or no-show reservation.</p>
+                        @elseif ($isClosedBooking)
+                            <p class="mt-5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
+                                This reservation is {{ $reservation->status === 'cancelled' ? 'cancelled' : 'marked as no-show' }}, so new payments cannot be added.
+                                @if ($paidCents > 0)
+                                    Money is still held for it, record a refund below.
+                                @endif
+                            </p>
                         @elseif ($totalCents <= 0)
                             <p class="mt-5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">This reservation has no price (booked before pricing was added), so payments cannot be added.</p>
                         @else
                             <p class="mt-5 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">This reservation is fully paid.</p>
                         @endif
 
+                        {{-- Refund --}}
+                        @if ($paidCents > 0)
+                            <details class="mt-4 rounded-xl border border-amber-100 bg-amber-50/40 p-4"
+                                @if ($isClosedBooking || $errors->has('refund_amount') || $errors->has('refund_reason')) open @endif>
+                                <summary class="cursor-pointer text-sm font-semibold text-amber-700">
+                                    Record a refund (up to {{ $reservation->currency }} {{ number_format($paidCents / 100, 2) }})
+                                </summary>
+
+                                <form method="POST" action="{{ route('company.payments.refund', $reservation) }}"
+                                    class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    @csrf
+
+                                    <div>
+                                        <label for="refund_amount" class="mb-1.5 block text-xs font-medium text-slate-500">Refund amount ({{ $reservation->currency }}) *</label>
+                                        <input id="refund_amount" name="refund_amount" type="number" step="0.01" min="0.01"
+                                            max="{{ number_format($paidCents / 100, 2, '.', '') }}" required
+                                            value="{{ old('refund_amount', $isClosedBooking ? number_format($paidCents / 100, 2, '.', '') : '') }}"
+                                            class="{{ $payInput }}">
+                                    </div>
+
+                                    <div>
+                                        <label for="refund_method" class="mb-1.5 block text-xs font-medium text-slate-500">Refunded by *</label>
+                                        <select id="refund_method" name="refund_method" required class="{{ $payInput }}">
+                                            @foreach (\App\Models\Payment::methods() as $value => $text)
+                                                <option value="{{ $value }}" @selected(old('refund_method', 'cash') === $value)>{{ $text }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label for="refund_paid_on" class="mb-1.5 block text-xs font-medium text-slate-500">Refund date *</label>
+                                        <input id="refund_paid_on" name="refund_paid_on" type="date" required max="{{ $todayDate }}"
+                                            value="{{ old('refund_paid_on', $todayDate) }}" class="{{ $payInput }}">
+                                    </div>
+
+                                    <div>
+                                        <label for="refund_reference" class="mb-1.5 block text-xs font-medium text-slate-500">Reference</label>
+                                        <input id="refund_reference" name="refund_reference" type="text" maxlength="100"
+                                            value="{{ old('refund_reference') }}" class="{{ $payInput }}">
+                                    </div>
+
+                                    <div class="sm:col-span-2">
+                                        <label for="refund_reason" class="mb-1.5 block text-xs font-medium text-slate-500">Reason *</label>
+                                        <input id="refund_reason" name="refund_reason" type="text" maxlength="500" required
+                                            value="{{ old('refund_reason') }}" class="{{ $payInput }}" placeholder="e.g. Booking cancelled by the guest">
+                                    </div>
+
+                                    <div class="sm:col-span-2">
+                                        <button type="submit"
+                                            class="rounded-xl bg-amber-50 px-6 py-2.5 text-sm font-semibold text-amber-700 ring-1 ring-amber-200 transition hover:bg-amber-100"
+                                            onclick="return confirm('Record this refund?')">
+                                            Record Refund
+                                        </button>
+                                    </div>
+                                </form>
+                            </details>
+                        @endif
+
+                        {{-- History --}}
                         @if ($reservation->payments->isNotEmpty())
                             <div class="mt-5 overflow-x-auto rounded-xl ring-1 ring-slate-100">
                                 <table class="min-w-full divide-y divide-slate-100 text-sm">
                                     <thead class="bg-indigo-50/60">
                                         <tr>
-                                            <th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-indigo-900/60">Date</th>
-                                            <th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-indigo-900/60">Receipt</th>
-                                            <th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-indigo-900/60">Method</th>
-                                            <th class="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-indigo-900/60">Amount</th>
-                                            <th class="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-indigo-900/60"></th>
+                                            <th class="{{ $payTh }}">Date</th>
+                                            <th class="{{ $payTh }}">Receipt</th>
+                                            <th class="{{ $payTh }}">Method</th>
+                                            <th class="{{ $payTh }} text-right">Amount</th>
+                                            <th class="{{ $payTh }}"></th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100">
@@ -331,7 +421,11 @@
                                             <tr class="{{ $payment->isVoided() ? 'opacity-60' : '' }}">
                                                 <td class="px-4 py-3 text-slate-700">{{ $payment->paid_on->format('d M Y') }}</td>
                                                 <td class="px-4 py-3">
-                                                    <span class="font-semibold text-slate-800">{{ $payment->receipt_number }}</span>
+                                                    <a href="{{ route('company.payments.receipt', $payment) }}"
+                                                        class="font-semibold text-slate-800 hover:text-indigo-700">{{ $payment->receipt_number }}</a>
+                                                    @if ($payment->isRefund())
+                                                        <span class="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">Refund</span>
+                                                    @endif
                                                     @if ($payment->reference)
                                                         <div class="text-xs text-slate-400">Ref: {{ $payment->reference }}</div>
                                                     @endif
@@ -343,20 +437,25 @@
                                                     @endif
                                                 </td>
                                                 <td class="px-4 py-3 text-slate-600">{{ \App\Models\Payment::methods()[$payment->method] ?? $payment->method }}</td>
-                                                <td class="px-4 py-3 text-right font-bold text-slate-900 {{ $payment->isVoided() ? 'line-through' : '' }}">
-                                                    {{ $payment->currency }} {{ number_format((float) $payment->amount, 2) }}
+                                                <td class="px-4 py-3 text-right font-bold {{ $payment->isRefund() ? 'text-rose-600' : 'text-slate-900' }} {{ $payment->isVoided() ? 'line-through' : '' }}">
+                                                    {{ $payment->isRefund() ? '-' : '' }}{{ $payment->currency }} {{ number_format((float) $payment->amount, 2) }}
                                                 </td>
                                                 <td class="px-4 py-3 text-right">
-                                                    @if (! $payment->isVoided())
-                                                        <form method="POST" action="{{ route('company.payments.void', $payment) }}"
-                                                            onsubmit="const reason = prompt('Reason for voiding this payment?'); if (!reason) { return false; } this.void_reason.value = reason; return true;">
-                                                            @csrf
-                                                            @method('PATCH')
-                                                            <input type="hidden" name="void_reason" value="">
-                                                            <button type="submit"
-                                                                class="rounded-lg bg-rose-50 px-3 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-100">Void</button>
-                                                        </form>
-                                                    @endif
+                                                    <div class="flex items-center justify-end gap-2">
+                                                        <a href="{{ route('company.payments.receipt', $payment) }}"
+                                                            class="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100">Receipt</a>
+
+                                                        @if (! $payment->isVoided())
+                                                            <form method="POST" action="{{ route('company.payments.void', $payment) }}"
+                                                                onsubmit="const reason = prompt('Reason for voiding this entry?'); if (!reason) { return false; } this.void_reason.value = reason; return true;">
+                                                                @csrf
+                                                                @method('PATCH')
+                                                                <input type="hidden" name="void_reason" value="">
+                                                                <button type="submit"
+                                                                    class="rounded-lg bg-rose-50 px-3 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-100">Void</button>
+                                                            </form>
+                                                        @endif
+                                                    </div>
                                                 </td>
                                             </tr>
                                         @endforeach
