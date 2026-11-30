@@ -83,6 +83,8 @@ class Reservation extends Model
             'unpaid' => 'Unpaid',
             'partial' => 'Partially paid',
             'paid' => 'Paid',
+            'refund_due' => 'Refund due',
+            'closed' => 'Closed',
         ];
     }
 
@@ -95,25 +97,61 @@ class Reservation extends Model
     }
 
     /**
-     * Money received so far, without voided payments, in minor units.
-     * Uses the "paid_total" number when the list has already loaded it, so the list stays fast.
+     * Sum of the payments or the refunds of this booking, without voided ones, in minor units.
+     * Uses the number already loaded by the list ("paid_total" or "refunded_total"), so the list stays fast.
+     */
+    private function moneyCents(string $type, string $attribute): int
+    {
+        $value = array_key_exists($attribute, $this->attributes)
+            ? $this->attributes[$attribute]
+            : Payment::where('reservation_id', $this->id)
+                ->where('type', $type)
+                ->whereNull('voided_at')
+                ->sum('amount');
+
+        return (int) round(((float) $value) * 100);
+    }
+
+    /**
+     * All the money received, before refunds.
+     */
+    public function receivedCents(): int
+    {
+        return $this->moneyCents('payment', 'paid_total');
+    }
+
+    public function refundedCents(): int
+    {
+        return $this->moneyCents('refund', 'refunded_total');
+    }
+
+    /**
+     * Money the business is holding for this booking: received minus refunded.
      */
     public function paidCents(): int
     {
-        $paid = array_key_exists('paid_total', $this->attributes)
-            ? $this->attributes['paid_total']
-            : $this->payments()->where('type', 'payment')->whereNull('voided_at')->sum('amount');
-
-        return (int) round(((float) $paid) * 100);
+        return max(0, $this->receivedCents() - $this->refundedCents());
     }
 
+    /**
+     * Amount still to be paid. A cancelled or no-show booking owes nothing.
+     */
     public function balanceCents(): int
     {
+        if (in_array($this->status, ['cancelled', 'no_show'], true)) {
+            return 0;
+        }
+
         return max(0, $this->totalCents() - $this->paidCents());
     }
 
     public function paymentStatus(): string
     {
+        // A cancelled or no-show booking is either waiting for a refund or closed.
+        if (in_array($this->status, ['cancelled', 'no_show'], true)) {
+            return $this->paidCents() > 0 ? 'refund_due' : 'closed';
+        }
+
         $total = $this->totalCents();
 
         if ($total <= 0) {

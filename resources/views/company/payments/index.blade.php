@@ -1,7 +1,7 @@
 @php
     $field = 'rounded-xl border-slate-200 bg-slate-50 text-sm text-slate-700 shadow-none focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100';
     $th = 'px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-indigo-900/60';
-    $filtersOn = request()->filled('q') || request()->filled('method') || request()->filled('status') || request()->filled('property_id');
+    $filtersOn = request()->filled('q') || request()->filled('method') || request()->filled('status') || request()->filled('property_id') || request()->filled('type');
 
     $money = function ($totals) {
         if ($totals->isEmpty()) {
@@ -31,7 +31,7 @@
                 </span>
                 <div>
                     <h3 class="text-lg font-semibold text-slate-900">All Payments</h3>
-                    <p class="text-sm text-slate-500">Money received for the bookings of {{ auth()->user()->company->name }}. Add a payment from the reservation page.</p>
+                    <p class="text-sm text-slate-500">Money received and refunded for the bookings of {{ auth()->user()->company->name }}. Add a payment from the reservation page.</p>
                 </div>
             </div>
 
@@ -51,19 +51,20 @@
             {{-- Summary cards --}}
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-100">
-                    <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Total Received</p>
-                    <p class="mt-2 text-2xl font-bold text-indigo-600">{{ $money($stats['received']) }}</p>
+                    <p class="text-xs font-medium uppercase tracking-wide text-slate-500">Net Received</p>
+                    <p class="mt-2 text-2xl font-bold text-indigo-600">{{ $money($stats['net']) }}</p>
+                    <p class="mt-1 text-xs text-slate-400">Payments minus refunds</p>
+                </div>
+                <div class="rounded-2xl bg-amber-50/70 p-5 ring-1 ring-amber-100">
+                    <p class="text-xs font-medium uppercase tracking-wide text-amber-700/80">Refunded</p>
+                    <p class="mt-2 text-2xl font-bold text-amber-600">{{ $money($stats['refunded']) }}</p>
                 </div>
                 <div class="rounded-2xl bg-emerald-50/70 p-5 ring-1 ring-emerald-100">
-                    <p class="text-xs font-medium uppercase tracking-wide text-emerald-700/80">Received Today</p>
+                    <p class="text-xs font-medium uppercase tracking-wide text-emerald-700/80">Net Today</p>
                     <p class="mt-2 text-2xl font-bold text-emerald-600">{{ $money($stats['today']) }}</p>
                 </div>
-                <div class="rounded-2xl bg-sky-50/70 p-5 ring-1 ring-sky-100">
-                    <p class="text-xs font-medium uppercase tracking-wide text-sky-700/80">This Month</p>
-                    <p class="mt-2 text-2xl font-bold text-sky-600">{{ $money($stats['month']) }}</p>
-                </div>
                 <div class="rounded-2xl bg-rose-50/70 p-5 ring-1 ring-rose-100">
-                    <p class="text-xs font-medium uppercase tracking-wide text-rose-700/80">Voided Payments</p>
+                    <p class="text-xs font-medium uppercase tracking-wide text-rose-700/80">Voided Entries</p>
                     <p class="mt-2 text-2xl font-bold text-rose-600">{{ $stats['voided'] }}</p>
                 </div>
             </div>
@@ -113,6 +114,15 @@
                     </select>
                 </div>
 
+                <div class="w-full sm:w-40">
+                    <label for="type" class="mb-1.5 block text-xs font-medium text-slate-500">Type</label>
+                    <select id="type" name="type" class="{{ $field }} w-full">
+                        <option value="">Payments and refunds</option>
+                        <option value="payment" @selected(request('type') === 'payment')>Payments</option>
+                        <option value="refund" @selected(request('type') === 'refund')>Refunds</option>
+                    </select>
+                </div>
+
                 <button type="button" id="clear-payment-filters"
                     class="rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-200">
                     Clear
@@ -144,7 +154,11 @@
                                         <td class="px-5 py-4 text-sm text-slate-700">{{ $payment->paid_on->format('d M Y') }}</td>
 
                                         <td class="px-5 py-4 text-sm font-semibold text-slate-800">
-                                            {{ $payment->receipt_number }}
+                                            <a href="{{ route('company.payments.receipt', $payment) }}"
+                                                class="hover:text-indigo-700">{{ $payment->receipt_number }}</a>
+                                            @if ($payment->isRefund())
+                                                <span class="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">Refund</span>
+                                            @endif
                                             @if ($payment->reference)
                                                 <div class="text-xs font-normal text-slate-400">Ref: {{ $payment->reference }}</div>
                                             @endif
@@ -164,8 +178,8 @@
 
                                         <td class="px-5 py-4 text-sm text-slate-600">{{ \App\Models\Payment::methods()[$payment->method] ?? $payment->method }}</td>
 
-                                        <td class="px-5 py-4 text-right text-sm font-bold text-slate-900 {{ $payment->isVoided() ? 'line-through' : '' }}">
-                                            {{ $payment->currency }} {{ number_format((float) $payment->amount, 2) }}
+                                        <td class="px-5 py-4 text-right text-sm font-bold {{ $payment->isRefund() ? 'text-rose-600' : 'text-slate-900' }} {{ $payment->isVoided() ? 'line-through' : '' }}">
+                                            {{ $payment->isRefund() ? '-' : '' }}{{ $payment->currency }} {{ number_format((float) $payment->amount, 2) }}
                                         </td>
 
                                         <td class="px-5 py-4">

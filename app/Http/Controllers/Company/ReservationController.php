@@ -48,6 +48,9 @@ class ReservationController extends Controller
                 'payments as paid_total' => function ($payments) {
                     $payments->where('type', 'payment')->whereNull('voided_at');
                 },
+                'payments as refunded_total' => function ($payments) {
+                    $payments->where('type', 'refund')->whereNull('voided_at');
+                },
             ], 'amount')
             ->when($request->filled('q'), function ($query) use ($request) {
                 $term = '%' . trim($request->input('q')) . '%';

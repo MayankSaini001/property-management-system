@@ -42,6 +42,11 @@ class Payment extends Model
         ];
     }
 
+    public function isRefund(): bool
+    {
+        return $this->type === 'refund';
+    }
+
     public function isVoided(): bool
     {
         return $this->voided_at !== null;
