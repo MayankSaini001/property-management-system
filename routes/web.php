@@ -4,6 +4,7 @@ use App\Http\Controllers\Company\AvailabilityController;
 use App\Http\Controllers\Company\CalendarController;
 use App\Http\Controllers\Company\GuestController;
 use App\Http\Controllers\Company\InventoryBlockController;
+use App\Http\Controllers\Company\InvoiceController;
 use App\Http\Controllers\Company\PaymentController;
 use App\Http\Controllers\Company\PropertyController;
 use App\Http\Controllers\Company\RatePlanController;
@@ -150,13 +151,21 @@ Route::middleware(['auth', 'verified', 'active.company', 'can:isCompanyAdmin'])
         Route::patch('reservations/{reservation}/cancel', [ReservationController::class, 'cancel'])
             ->name('reservations.cancel');
 
-        // Payments
+        // Invoice of a reservation
+        Route::get('reservations/{reservation}/invoice', [InvoiceController::class, 'show'])
+            ->name('reservations.invoice');
+
+        // Payments, refunds and receipts
         Route::get('payments', [PaymentController::class, 'index'])
             ->name('payments.index');
         Route::post('reservations/{reservation}/payments', [PaymentController::class, 'store'])
             ->name('payments.store');
+        Route::post('reservations/{reservation}/refunds', [PaymentController::class, 'refund'])
+            ->name('payments.refund');
         Route::patch('payments/{payment}/void', [PaymentController::class, 'void'])
             ->name('payments.void');
+        Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt'])
+            ->name('payments.receipt');
     });
 
 require __DIR__ . '/auth.php';
