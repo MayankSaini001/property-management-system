@@ -441,9 +441,23 @@ class ReservationController extends Controller
     {
         Gate::authorize('update', $reservation);
 
+        // A guest with an unpaid balance can be checked out only after the staff confirms it.
+        $balance = $reservation->balanceCents();
+
+        if ($balance > 0 && ! $request->boolean('allow_balance')) {
+            return back()->withErrors([
+                'status' => 'This guest still has a balance of ' . $reservation->currency . ' ' . number_format($balance / 100, 2)
+                    . '. Collect the payment first, or confirm the check-out with the balance due.',
+            ]);
+        }
+
+        $note = $balance > 0
+            ? 'Checked out with an unpaid balance of ' . $reservation->currency . ' ' . number_format($balance / 100, 2)
+            : null;
+
         $done = $this->changeStatus($request, $reservation, 'checked_in', 'checked_out', [
             'checked_out_at' => now(),
-        ]);
+        ], $note);
 
         if (! $done) {
             return back()->withErrors(['status' => 'Only a checked-in reservation can be checked out.']);

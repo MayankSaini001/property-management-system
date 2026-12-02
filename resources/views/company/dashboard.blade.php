@@ -83,17 +83,27 @@
                     <div class="mt-5 space-y-5">
                         <div class="flex items-center gap-5">
                             <x-dashboard-ring :value="$arrivalsRemaining" :percent="$arrivalsPercent" color="#2b6cb0" />
-                            <div class="flex items-center gap-2 text-sm text-neutral-600">
-                                <span class="h-2.5 w-2.5 rounded-sm bg-blue-600"></span>
-                                Arrivals remaining today
+                            <div class="text-sm text-neutral-600">
+                                <div class="flex items-center gap-2">
+                                    <span class="h-2.5 w-2.5 rounded-sm bg-blue-600"></span>
+                                    Arrivals remaining today
+                                </div>
+                                <p class="mt-1 text-xs text-neutral-400">
+                                    {{ $arrivalsTotal > 0 ? $arrivalsDone . ' of ' . $arrivalsTotal . ' checked in' : 'No arrivals today' }}
+                                </p>
                             </div>
                         </div>
 
                         <div class="flex items-center gap-5">
                             <x-dashboard-ring :value="$departuresRemaining" :percent="$departuresPercent" color="#2b6cb0" />
-                            <div class="flex items-center gap-2 text-sm text-neutral-600">
-                                <span class="h-2.5 w-2.5 rounded-sm bg-blue-600"></span>
-                                Departures remaining today
+                            <div class="text-sm text-neutral-600">
+                                <div class="flex items-center gap-2">
+                                    <span class="h-2.5 w-2.5 rounded-sm bg-blue-600"></span>
+                                    Departures remaining today
+                                </div>
+                                <p class="mt-1 text-xs text-neutral-400">
+                                    {{ $departuresTotal > 0 ? $departuresDone . ' of ' . $departuresTotal . ' checked out' : 'No departures today' }}
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -150,6 +160,58 @@
 
                     <div class="mt-auto pt-6">
                         <a href="{{ route('company.guests.index') }}" class="{{ $link }}">Guest profiles</a>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Payments overview --}}
+            @php
+                $centsList = function ($amounts) {
+                    if (empty($amounts)) {
+                        return '0.00';
+                    }
+
+                    return collect($amounts)->map(function ($cents, $currency) {
+                        return $currency . ' ' . number_format($cents / 100, 2);
+                    })->implode('  /  ');
+                };
+
+                $todayList = $payStats['received_today']->map(function ($amount, $currency) {
+                    return $currency . ' ' . number_format((float) $amount, 2);
+                })->implode('  /  ');
+            @endphp
+
+            <div class="{{ $card }}">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h3 class="{{ $title }}">Payments</h3>
+
+                    <div class="flex items-center gap-5">
+                        <a href="{{ route('company.payments.index') }}" class="{{ $link }}">All payments</a>
+                        <a href="{{ route('company.reservations.index') }}" class="{{ $link }}">Reservations</a>
+                    </div>
+                </div>
+
+                <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <div class="rounded-lg bg-rose-50 p-5">
+                        <p class="text-xs font-medium uppercase tracking-wide text-rose-700/80">Outstanding balance</p>
+                        <p class="mt-2 text-2xl font-semibold text-rose-700">{{ $centsList($payStats['outstanding']) }}</p>
+                        <p class="mt-1 text-xs text-rose-700/70">
+                            {{ $payStats['outstanding_count'] }} booking{{ $payStats['outstanding_count'] === 1 ? '' : 's' }} with a balance
+                        </p>
+                    </div>
+
+                    <div class="rounded-lg bg-green-50 p-5">
+                        <p class="text-xs font-medium uppercase tracking-wide text-green-700/80">Received today (net)</p>
+                        <p class="mt-2 text-2xl font-semibold text-green-700">{{ $todayList ?: '0.00' }}</p>
+                        <p class="mt-1 text-xs text-green-700/70">Payments minus refunds</p>
+                    </div>
+
+                    <div class="rounded-lg bg-amber-50 p-5">
+                        <p class="text-xs font-medium uppercase tracking-wide text-amber-700/80">Refunds due</p>
+                        <p class="mt-2 text-2xl font-semibold text-amber-700">{{ $centsList($payStats['refund_due']) }}</p>
+                        <p class="mt-1 text-xs text-amber-700/70">
+                            {{ $payStats['refund_due_count'] }} cancelled or no-show booking{{ $payStats['refund_due_count'] === 1 ? '' : 's' }}
+                        </p>
                     </div>
                 </div>
             </div>
@@ -318,6 +380,11 @@
                                             {{ $reservation->booking_reference }} -
                                             {{ $reservation->items->map(fn ($item) => $item->unit?->name)->filter()->implode(', ') }}
                                         </p>
+                                        @if ($reservation->balanceCents() > 0)
+                                            <p class="mt-0.5 text-xs font-semibold text-rose-600">
+                                                Balance {{ $reservation->currency }} {{ number_format($reservation->balanceCents() / 100, 2) }} due
+                                            </p>
+                                        @endif
                                     </a>
                                 </li>
                             @empty

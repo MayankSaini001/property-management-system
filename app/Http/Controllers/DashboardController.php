@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Guest;
+use App\Models\Payment;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Unit;
@@ -74,6 +75,14 @@ class DashboardController extends Controller
 
         $todayDepartures = $reservations()
             ->with(['guest', 'items.unit', 'property'])
+            ->withSum([
+                'payments as paid_total' => function ($payments) {
+                    $payments->where('type', 'payment')->whereNull('voided_at');
+                },
+                'payments as refunded_total' => function ($payments) {
+                    $payments->where('type', 'refund')->whereNull('voided_at');
+                },
+            ], 'amount')
             ->where('status', 'checked_in')
             ->whereDate('check_out', $todayString)
             ->orderBy('id')
@@ -168,6 +177,61 @@ class DashboardController extends Controller
             ];
         }
 
+        // ---- Payments: outstanding balances, today's money and refunds still to be given ----
+        $moneyRows = $reservations()
+            ->withSum([
+                'payments as paid_total' => function ($payments) {
+                    $payments->where('type', 'payment')->whereNull('voided_at');
+                },
+                'payments as refunded_total' => function ($payments) {
+                    $payments->where('type', 'refund')->whereNull('voided_at');
+                },
+            ], 'amount')
+            ->get();
+
+        $outstanding = [];
+        $outstandingCount = 0;
+        $refundDue = [];
+        $refundDueCount = 0;
+
+        foreach ($moneyRows as $row) {
+            if (in_array($row->status, ['cancelled', 'no_show'], true)) {
+                $held = $row->paidCents();
+
+                if ($held > 0) {
+                    $refundDue[$row->currency] = ($refundDue[$row->currency] ?? 0) + $held;
+                    $refundDueCount++;
+                }
+
+                continue;
+            }
+
+            $balance = $row->balanceCents();
+
+            if ($balance > 0) {
+                $outstanding[$row->currency] = ($outstanding[$row->currency] ?? 0) + $balance;
+                $outstandingCount++;
+            }
+        }
+
+        $receivedToday = Payment::where('company_id', $company->id)
+            ->when($propertyId, function ($query) use ($propertyId) {
+                $query->where('property_id', $propertyId);
+            })
+            ->whereNull('voided_at')
+            ->whereDate('paid_on', $todayString)
+            ->selectRaw("currency, SUM(CASE WHEN type = 'refund' THEN -amount ELSE amount END) as total")
+            ->groupBy('currency')
+            ->pluck('total', 'currency');
+
+        $payStats = [
+            'outstanding' => $outstanding,
+            'outstanding_count' => $outstandingCount,
+            'refund_due' => $refundDue,
+            'refund_due_count' => $refundDueCount,
+            'received_today' => $receivedToday,
+        ];
+
         return view('company.dashboard', [
             'company' => $company,
             'properties' => $properties,
@@ -182,6 +246,7 @@ class DashboardController extends Controller
             'roomStats' => $roomStats,
             'guestStats' => $guestStats,
             'series' => $series,
+            'payStats' => $payStats,
         ]);
     }
 }
