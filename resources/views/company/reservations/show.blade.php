@@ -242,7 +242,7 @@
                         $payTh = 'px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-indigo-900/60';
                     @endphp
 
-                    <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
+                    <div id="payments-card" class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h4 class="text-sm font-semibold text-indigo-700">Payments</h4>
 
@@ -529,10 +529,22 @@
                                 Check the guest out when they leave.
                             </p>
 
+                            @php $coBalance = $reservation->balanceCents(); @endphp
+
+                            @if ($coBalance > 0)
+                                <div class="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-100">
+                                    A balance of <strong>{{ $reservation->currency }} {{ number_format($coBalance / 100, 2) }}</strong> is still unpaid.
+                                    <a href="#payments-card" class="font-semibold underline">Collect the payment</a> before check-out.
+                                </div>
+                            @endif
+
                             <form method="POST" action="{{ route('company.reservations.check-out', $reservation) }}" class="mt-4"
-                                onsubmit="return confirm('Check this guest out?')">
+                                data-balance="{{ $coBalance }}"
+                                data-label="{{ $reservation->currency }} {{ number_format($coBalance / 100, 2) }}"
+                                onsubmit="if (Number(this.dataset.balance) > 0) { if (!confirm('This guest still owes ' + this.dataset.label + '. Check out with the balance due?')) { return false; } this.allow_balance.value = '1'; return true; } return confirm('Check this guest out?');">
                                 @csrf
                                 @method('PATCH')
+                                <input type="hidden" name="allow_balance" value="0">
                                 <button type="submit"
                                     class="rounded-xl bg-indigo-50 px-5 py-2.5 text-sm font-semibold text-indigo-700 ring-1 ring-indigo-100 transition hover:bg-indigo-100">
                                     Check Out
