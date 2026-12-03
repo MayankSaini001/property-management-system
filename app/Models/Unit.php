@@ -76,12 +76,16 @@ class Unit extends Model
 
     /**
      * Units without an active reservation in the stay dates.
+     * When a booking is edited, its own reservation is skipped (the third argument).
      * The check-out day is free for the next guest.
      */
-    public function scopeNotReserved($query, $checkIn, $checkOut)
+    public function scopeNotReserved($query, $checkIn, $checkOut, $exceptReservationId = null)
     {
-        return $query->whereDoesntHave('reservationItems', function ($item) use ($checkIn, $checkOut) {
-            $item->whereDate('check_in', '<', $checkOut)
+        return $query->whereDoesntHave('reservationItems', function ($item) use ($checkIn, $checkOut, $exceptReservationId) {
+            $item->when($exceptReservationId, function ($inner) use ($exceptReservationId) {
+                $inner->where('reservation_id', '!=', $exceptReservationId);
+            })
+                ->whereDate('check_in', '<', $checkOut)
                 ->whereDate('check_out', '>', $checkIn)
                 ->whereHas('reservation', function ($reservation) {
                     $reservation->whereIn('status', Reservation::ACTIVE_STATUSES);

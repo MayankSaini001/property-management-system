@@ -20,12 +20,12 @@ class AvailabilityService
      * The same query is used by the search page and by the booking transaction,
      * so both always follow the same rules.
      */
-    public function availableQuery(Property $property, string $checkIn, string $checkOut, int $adults, int $children)
+    public function availableQuery(Property $property, string $checkIn, string $checkOut, int $adults, int $children, ?int $exceptReservationId = null)
     {
         return $property->units()
             ->bookable()
             ->freeBetween($checkIn, $checkOut)
-            ->notReserved($checkIn, $checkOut)
+            ->notReserved($checkIn, $checkOut, $exceptReservationId)
             ->where('max_adults', '>=', $adults)
             ->where('max_children', '>=', $children)
             ->where('capacity', '>=', $adults + $children)
@@ -41,9 +41,9 @@ class AvailabilityService
      * Find available and unavailable rooms / units for a stay.
      * Adults and children are the guests for each room.
      */
-    public function search(Property $property, string $checkIn, string $checkOut, int $adults, int $children): array
+    public function search(Property $property, string $checkIn, string $checkOut, int $adults, int $children, ?int $exceptReservationId = null): array
     {
-        $available = $this->availableQuery($property, $checkIn, $checkOut, $adults, $children)
+        $available = $this->availableQuery($property, $checkIn, $checkOut, $adults, $children, $exceptReservationId)
             ->with('roomType')
             ->orderBy('name')
             ->get();
@@ -54,8 +54,11 @@ class AvailabilityService
                 'blocks' => function ($block) use ($checkIn, $checkOut) {
                     $block->overlapping($checkIn, $checkOut);
                 },
-                'reservationItems' => function ($item) use ($checkIn, $checkOut) {
-                    $item->with('reservation')
+                'reservationItems' => function ($item) use ($checkIn, $checkOut, $exceptReservationId) {
+                    $item->when($exceptReservationId, function ($inner) use ($exceptReservationId) {
+                        $inner->where('reservation_id', '!=', $exceptReservationId);
+                    })
+                        ->with('reservation')
                         ->whereDate('check_in', '<', $checkOut)
                         ->whereDate('check_out', '>', $checkIn)
                         ->whereHas('reservation', function ($reservation) {

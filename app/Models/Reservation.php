@@ -167,6 +167,21 @@ class Reservation extends Model
         return $paid < $total ? 'partial' : 'paid';
     }
 
+    /**
+     * How the booking can be edited:
+     * "full"   - a confirmed booking: dates, rooms, guests and details.
+     * "extend" - a checked-in booking: only the check-out date (extend or shorten), source and notes.
+     * null     - the booking cannot be edited.
+     */
+    public function editMode(): ?string
+    {
+        return match ($this->status) {
+            'confirmed' => 'full',
+            'checked_in' => 'extend',
+            default => null,
+        };
+    }
+
     public function isCancellable(): bool
     {
         return $this->status === 'confirmed';

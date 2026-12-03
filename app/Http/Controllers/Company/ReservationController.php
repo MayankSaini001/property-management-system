@@ -401,6 +401,363 @@ class ReservationController extends Controller
     }
 
     /**
+     * Show the Edit Reservation page.
+     * A confirmed booking can be changed fully, a checked-in booking only gets a new check-out date.
+     */
+    public function edit(Request $request, Reservation $reservation): View|RedirectResponse
+    {
+        Gate::authorize('update', $reservation);
+
+        $mode = $reservation->editMode();
+
+        if (! $mode) {
+            return redirect()
+                ->route('company.reservations.show', $reservation)
+                ->withErrors(['status' => 'Only a confirmed or checked-in reservation can be edited.']);
+        }
+
+        $reservation->load(['property', 'ratePlan', 'guest', 'items.unit.roomType']);
+
+        $property = $reservation->property;
+        $first = $reservation->items->first();
+        $today = now($property->timezone ?? config('app.timezone'))->toDateString();
+
+        $currentUnitIds = $reservation->items->pluck('unit_id')->map(fn ($id) => (int) $id)->all();
+
+        // What the page shows: the new search values, or the booking as it is now.
+        $checkIn = $mode === 'extend'
+            ? $reservation->check_in->toDateString()
+            : (string) $request->input('check_in', $reservation->check_in->toDateString());
+        $checkOut = (string) $request->input('check_out', $reservation->check_out->toDateString());
+        $adults = $mode === 'extend' ? (int) $first->adults : (int) $request->input('adults', $first->adults);
+        $children = $mode === 'extend' ? (int) $first->children : (int) $request->input('children', $first->children);
+
+        $validator = Validator::make([
+            'check_in' => $checkIn,
+            'check_out' => $checkOut,
+            'adults' => $adults,
+            'children' => $children,
+        ], [
+            'check_in' => $mode === 'full' ? ['required', 'date', 'after_or_equal:' . $today] : ['required', 'date'],
+            'check_out' => $mode === 'extend'
+                ? ['required', 'date', 'after:check_in', 'after:' . $today]
+                : ['required', 'date', 'after:check_in'],
+            'adults' => ['required', 'integer', 'min:1', 'max:20'],
+            'children' => ['required', 'integer', 'min:0', 'max:20'],
+        ]);
+
+        $validator->after(function ($validator) use ($checkIn, $checkOut) {
+            if ($validator->errors()->isEmpty()
+                && Carbon::parse($checkIn)->diffInDays(Carbon::parse($checkOut)) > self::MAX_NIGHTS) {
+                $validator->errors()->add('check_out', 'A reservation can be for up to ' . self::MAX_NIGHTS . ' nights.');
+            }
+        });
+
+        $ratePlans = RatePlan::with('property')
+            ->where('company_id', $reservation->company_id)
+            ->where('property_id', $property->id)
+            ->where('status', 'active')
+            ->orderByDesc('is_default')
+            ->orderBy('name')
+            ->get();
+
+        // The chosen plan, else the plan of the booking, else the default plan of the property.
+        $ratePlan = $ratePlans->firstWhere('id', (int) $request->input('rate_plan_id'))
+            ?? $ratePlans->firstWhere('id', $reservation->rate_plan_id)
+            ?? $ratePlans->firstWhere('is_default', true)
+            ?? $ratePlans->first();
+
+        $search = null;
+        $searchErrors = [];
+        $quotes = [];
+        $unavailableCurrent = collect();
+
+        if ($validator->fails()) {
+            $searchErrors = $validator->errors()->all();
+        } else {
+            // The booking itself is skipped, so its own rooms and dates are free for the new search.
+            $search = $this->availability->search($property, $checkIn, $checkOut, $adults, $children, $reservation->id);
+
+            if ($ratePlan) {
+                $quotes = $this->pricing->quoteForUnits($ratePlan, $search['available'], $checkIn, $checkOut)['quotes'];
+            }
+
+            // Rooms of this booking that cannot be kept for the new dates.
+            $availableIds = $search['available']->pluck('id')->all();
+
+            $unavailableCurrent = $search['unavailable']->filter(function ($unit) use ($currentUnitIds) {
+                return in_array((int) $unit->id, $currentUnitIds, true);
+            });
+
+            if ($mode === 'extend' && $unavailableCurrent->isEmpty()) {
+                // Defensive: a current room that is simply missing from the available list.
+                $missing = array_diff($currentUnitIds, array_map('intval', $availableIds));
+                if (! empty($missing)) {
+                    $unavailableCurrent = $reservation->items->pluck('unit')->filter(function ($unit) use ($missing) {
+                        return $unit && in_array((int) $unit->id, $missing, true);
+                    });
+                }
+            }
+        }
+
+        $guests = Guest::where('company_id', $reservation->company_id)
+            ->orderBy('first_name')
+            ->orderBy('last_name')
+            ->limit(500)
+            ->get();
+
+        if ($reservation->guest && ! $guests->contains('id', $reservation->guest_id)) {
+            $guests->push($reservation->guest);
+        }
+
+        return view('company.reservations.edit', [
+            'reservation' => $reservation,
+            'property' => $property,
+            'mode' => $mode,
+            'ratePlans' => $ratePlans,
+            'ratePlan' => $ratePlan,
+            'search' => $search,
+            'searchErrors' => $searchErrors,
+            'quotes' => $quotes,
+            'currentUnitIds' => $currentUnitIds,
+            'unavailableCurrent' => $unavailableCurrent,
+            'guests' => $guests,
+            'values' => compact('checkIn', 'checkOut', 'adults', 'children'),
+            'paidCents' => $reservation->paidCents(),
+        ]);
+    }
+
+    /**
+     * Save the changes of a booking.
+     *
+     * The rooms are locked and checked again, the price is worked out again with the rate plan,
+     * and the new total can never be less than the money already received.
+     */
+    public function update(Request $request, Reservation $reservation): RedirectResponse
+    {
+        Gate::authorize('update', $reservation);
+
+        $mode = $reservation->editMode();
+
+        if (! $mode) {
+            return back()->withErrors(['status' => 'Only a confirmed or checked-in reservation can be edited.']);
+        }
+
+        $reservation->load(['property', 'items.unit']);
+
+        $property = $reservation->property;
+        $companyId = $reservation->company_id;
+        $statusAtStart = $reservation->status;
+        $first = $reservation->items->first();
+        $today = now($property->timezone ?? config('app.timezone'))->toDateString();
+
+        // A checked-in booking keeps its rooms, guest, check-in date and guests: the server sets them.
+        if ($mode === 'extend') {
+            $request->merge([
+                'check_in' => $reservation->check_in->toDateString(),
+                'adults' => $first->adults,
+                'children' => $first->children,
+                'unit_ids' => $reservation->items->pluck('unit_id')->all(),
+                'guest_id' => $reservation->guest_id,
+            ]);
+        }
+
+        $validated = $request->validate([
+            'rate_plan_id' => [
+                'required',
+                Rule::exists('rate_plans', 'id')
+                    ->where('company_id', $companyId)
+                    ->where('property_id', $property->id)
+                    ->where('status', 'active')
+                    ->whereNull('deleted_at'),
+            ],
+            'guest_id' => [
+                'required',
+                Rule::exists('guests', 'id')
+                    ->where('company_id', $companyId)
+                    ->whereNull('deleted_at'),
+            ],
+            'check_in' => $mode === 'full' ? ['required', 'date', 'after_or_equal:' . $today] : ['required', 'date'],
+            'check_out' => $mode === 'extend'
+                ? ['required', 'date', 'after:check_in', 'after:' . $today]
+                : ['required', 'date', 'after:check_in'],
+            'adults' => ['required', 'integer', 'min:1', 'max:20'],
+            'children' => ['nullable', 'integer', 'min:0', 'max:20'],
+            'unit_ids' => ['required', 'array', 'min:1', 'max:10'],
+            'unit_ids.*' => ['integer', 'distinct'],
+            'source' => ['required', Rule::in(array_keys(Reservation::sources()))],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'unit_ids.required' => 'Please select at least one room or unit.',
+            'unit_ids.min' => 'Please select at least one room or unit.',
+            'rate_plan_id.required' => 'Please select a rate plan.',
+            'rate_plan_id.exists' => 'The selected rate plan is not available for this property.',
+        ]);
+
+        $checkIn = $validated['check_in'];
+        $checkOut = $validated['check_out'];
+        $adults = (int) $validated['adults'];
+        $children = (int) ($validated['children'] ?? 0);
+        $unitIds = array_map('intval', $validated['unit_ids']);
+
+        if (Carbon::parse($checkIn)->diffInDays(Carbon::parse($checkOut)) > self::MAX_NIGHTS) {
+            throw ValidationException::withMessages([
+                'check_out' => 'A reservation can be for up to ' . self::MAX_NIGHTS . ' nights.',
+            ]);
+        }
+
+        $oldDates = $reservation->check_in->format('d M') . ' - ' . $reservation->check_out->format('d M Y');
+        $oldRooms = $reservation->items->map(fn ($item) => $item->unit?->name)->filter()->sort()->values()->implode(', ');
+        $oldTotalCents = $reservation->totalCents();
+
+        $summary = DB::transaction(function () use (
+            $request, $reservation, $property, $validated, $statusAtStart,
+            $checkIn, $checkOut, $adults, $children, $unitIds, $oldDates, $oldRooms, $oldTotalCents
+        ) {
+            // 1. Lock the booking and check that nobody has changed its status meanwhile.
+            $fresh = Reservation::lockForUpdate()->find($reservation->id);
+
+            if (! $fresh || $fresh->status !== $statusAtStart) {
+                throw ValidationException::withMessages([
+                    'status' => 'The status of this reservation has just changed. Please open it again.',
+                ]);
+            }
+
+            // 2. Lock the rooms, always in the same order, and check them again without this booking.
+            $units = Unit::where('property_id', $property->id)
+                ->whereIn('id', $unitIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            if ($units->count() !== count($unitIds)) {
+                throw ValidationException::withMessages([
+                    'unit_ids' => 'Some of the selected rooms are not valid for this property.',
+                ]);
+            }
+
+            foreach ($units as $unit) {
+                $stillFree = $this->availability
+                    ->availableQuery($property, $checkIn, $checkOut, $adults, $children, $fresh->id)
+                    ->whereKey($unit->id)
+                    ->exists();
+
+                if (! $stillFree) {
+                    throw ValidationException::withMessages([
+                        'unit_ids' => 'Room ' . $unit->name . ' is not available for these dates. Please search again.',
+                    ]);
+                }
+            }
+
+            // 3. Work out the new price.
+            $ratePlan = RatePlan::with('property')->find($validated['rate_plan_id']);
+
+            $pricing = $this->pricing->quoteForUnits($ratePlan, $units, $checkIn, $checkOut);
+
+            if (! empty($pricing['missing'])) {
+                $names = collect($pricing['missing'])->pluck('name')->implode(', ');
+
+                throw ValidationException::withMessages([
+                    'unit_ids' => 'No price is set in this rate plan for: ' . $names . '.',
+                ]);
+            }
+
+            // 4. The new total can never be less than the money already received.
+            $paid = $fresh->paidCents();
+
+            if ($pricing['cents'] < $paid) {
+                throw ValidationException::withMessages([
+                    'unit_ids' => 'The new total (' . $fresh->currency . ' ' . number_format($pricing['cents'] / 100, 2)
+                        . ') is less than the money already received (' . $fresh->currency . ' ' . number_format($paid / 100, 2)
+                        . '). Record a refund of at least ' . $fresh->currency . ' ' . number_format(($paid - $pricing['cents']) / 100, 2)
+                        . ' on the reservation page first, then edit the booking.',
+                ]);
+            }
+
+            // 5. Save the booking. The rooms and the night prices are written again.
+            $fresh->update([
+                'guest_id' => $validated['guest_id'],
+                'rate_plan_id' => $ratePlan->id,
+                'source' => $validated['source'],
+                'check_in' => $checkIn,
+                'check_out' => $checkOut,
+                'adults' => $adults * $units->count(),
+                'children' => $children * $units->count(),
+                'total_amount' => $pricing['total'],
+                'notes' => $validated['notes'] ?? null,
+            ]);
+
+            $fresh->items()->delete();
+
+            foreach ($units as $unit) {
+                $quote = $pricing['quotes'][$unit->id];
+
+                $item = ReservationItem::create([
+                    'company_id' => $fresh->company_id,
+                    'reservation_id' => $fresh->id,
+                    'unit_id' => $unit->id,
+                    'check_in' => $checkIn,
+                    'check_out' => $checkOut,
+                    'adults' => $adults,
+                    'children' => $children,
+                    'total_amount' => $quote['total'],
+                ]);
+
+                $nightRows = [];
+
+                foreach ($quote['nights'] as $night) {
+                    $nightRows[] = [
+                        'company_id' => $fresh->company_id,
+                        'reservation_id' => $fresh->id,
+                        'reservation_item_id' => $item->id,
+                        'unit_id' => $unit->id,
+                        'stay_date' => $night['date']->toDateString(),
+                        'price' => $night['price'],
+                        'price_type' => $night['type'],
+                        'season_name' => $night['season'],
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ];
+                }
+
+                ReservationNight::insert($nightRows);
+            }
+
+            // 6. Write what changed in the history.
+            $newDates = Carbon::parse($checkIn)->format('d M') . ' - ' . Carbon::parse($checkOut)->format('d M Y');
+            $newRooms = $units->pluck('name')->sort()->values()->implode(', ');
+            $changes = [];
+
+            if ($oldDates !== $newDates) {
+                $changes[] = 'dates ' . $oldDates . ' to ' . $newDates;
+            }
+
+            if ($oldRooms !== $newRooms) {
+                $changes[] = 'rooms ' . $oldRooms . ' to ' . $newRooms;
+            }
+
+            if ($oldTotalCents !== $pricing['cents']) {
+                $changes[] = 'total ' . $fresh->currency . ' ' . number_format($oldTotalCents / 100, 2)
+                    . ' to ' . number_format($pricing['cents'] / 100, 2);
+            }
+
+            $fresh->statusHistories()->create([
+                'company_id' => $fresh->company_id,
+                'old_status' => $fresh->status,
+                'new_status' => $fresh->status,
+                'note' => Str::limit('Booking edited: ' . ($changes ? implode('; ', $changes) : 'details updated'), 480),
+                'changed_by' => $request->user()->id,
+            ]);
+
+            return $fresh->currency . ' ' . number_format($pricing['cents'] / 100, 2);
+        });
+
+        return redirect()
+            ->route('company.reservations.show', $reservation)
+            ->with('success', 'Reservation updated. The new total is ' . $summary . '.');
+    }
+
+    /**
      * Check the guest in. Allowed from the check-in date until before the check-out date.
      */
     public function checkIn(Request $request, Reservation $reservation): RedirectResponse
