@@ -47,9 +47,18 @@
                     </p>
                 </div>
 
-                <span class="rounded-full px-4 py-1.5 text-sm font-semibold ring-1 {{ $statusStyles[$reservation->status] ?? 'bg-slate-100 text-slate-600 ring-slate-200' }}">
+                <div class="flex flex-wrap items-center gap-3">
+                    @if ($reservation->editMode())
+                        <a href="{{ route('company.reservations.edit', $reservation) }}"
+                            class="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-indigo-700 shadow-sm ring-1 ring-indigo-200 transition hover:bg-indigo-50">
+                            Edit booking
+                        </a>
+                    @endif
+
+                    <span class="rounded-full px-4 py-1.5 text-sm font-semibold ring-1 {{ $statusStyles[$reservation->status] ?? 'bg-slate-100 text-slate-600 ring-slate-200' }}">
                     {{ \App\Models\Reservation::statuses()[$reservation->status] ?? ucfirst($reservation->status) }}
                 </span>
+                </div>
             </div>
 
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -603,11 +612,18 @@
 
                                     <div>
                                         <p class="text-sm font-semibold text-slate-800">
-                                            @if ($history->old_status)
-                                                {{ \App\Models\Reservation::statuses()[$history->old_status] ?? $history->old_status }}
-                                                &rarr;
+                                            @if ($history->old_status && $history->old_status === $history->new_status)
+                                                Booking edited
+                                                <span class="font-normal text-slate-500">
+                                                    (stays {{ \App\Models\Reservation::statuses()[$history->new_status] ?? $history->new_status }})
+                                                </span>
+                                            @else
+                                                @if ($history->old_status)
+                                                    {{ \App\Models\Reservation::statuses()[$history->old_status] ?? $history->old_status }}
+                                                    &rarr;
+                                                @endif
+                                                {{ \App\Models\Reservation::statuses()[$history->new_status] ?? $history->new_status }}
                                             @endif
-                                            {{ \App\Models\Reservation::statuses()[$history->new_status] ?? $history->new_status }}
                                         </p>
                                         <p class="text-xs text-slate-500">
                                             {{ $history->created_at->format('d M Y, H:i') }}
