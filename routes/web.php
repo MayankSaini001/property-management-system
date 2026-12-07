@@ -142,6 +142,10 @@ Route::middleware(['auth', 'verified', 'active.company', 'can:isCompanyAdmin'])
             ->name('reservations.store');
         Route::get('reservations/{reservation}', [ReservationController::class, 'show'])
             ->name('reservations.show');
+        Route::get('reservations/{reservation}/edit', [ReservationController::class, 'edit'])
+            ->name('reservations.edit');
+        Route::put('reservations/{reservation}', [ReservationController::class, 'update'])
+            ->name('reservations.update');
         Route::patch('reservations/{reservation}/check-in', [ReservationController::class, 'checkIn'])
             ->name('reservations.check-in');
         Route::patch('reservations/{reservation}/check-out', [ReservationController::class, 'checkOut'])
