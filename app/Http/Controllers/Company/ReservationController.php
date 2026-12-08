@@ -786,9 +786,7 @@ class ReservationController extends Controller
             return back()->withErrors(['status' => 'Only a confirmed reservation can be checked in.']);
         }
 
-        return redirect()
-            ->route('company.reservations.show', $reservation)
-            ->with('success', 'Guest checked in successfully.');
+        return $this->finished($request, $reservation, 'Guest checked in successfully.');
     }
 
     /**
@@ -820,9 +818,7 @@ class ReservationController extends Controller
             return back()->withErrors(['status' => 'Only a checked-in reservation can be checked out.']);
         }
 
-        return redirect()
-            ->route('company.reservations.show', $reservation)
-            ->with('success', 'Guest checked out successfully.');
+        return $this->finished($request, $reservation, 'Guest checked out successfully.');
     }
 
     /**
@@ -846,9 +842,7 @@ class ReservationController extends Controller
             return back()->withErrors(['status' => 'Only a confirmed reservation can be marked as no-show.']);
         }
 
-        return redirect()
-            ->route('company.reservations.show', $reservation)
-            ->with('success', 'Reservation marked as no-show. The rooms are available again.');
+        return $this->finished($request, $reservation, 'Reservation marked as no-show. The rooms are available again.');
     }
 
     /**
@@ -930,6 +924,23 @@ class ReservationController extends Controller
         return $forProperty->firstWhere('id', (int) $requestedId)
             ?? $forProperty->firstWhere('is_default', true)
             ?? $forProperty->first();
+    }
+
+    /**
+     * After a front desk action, go back to the front desk page where it was started.
+     * Otherwise open the reservation. Only the front desk address of this application is accepted.
+     */
+    private function finished(Request $request, Reservation $reservation, string $message): RedirectResponse
+    {
+        $returnTo = (string) $request->input('return_to');
+
+        if ($returnTo !== '' && Str::startsWith($returnTo, route('company.front-desk.index'))) {
+            return redirect()->to($returnTo)->with('success', $message);
+        }
+
+        return redirect()
+            ->route('company.reservations.show', $reservation)
+            ->with('success', $message);
     }
 
     /**
