@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Company\AvailabilityController;
 use App\Http\Controllers\Company\CalendarController;
+use App\Http\Controllers\Company\FrontDeskController;
 use App\Http\Controllers\Company\GuestController;
 use App\Http\Controllers\Company\InventoryBlockController;
 use App\Http\Controllers\Company\InvoiceController;
@@ -44,6 +45,10 @@ Route::middleware(['auth', 'verified', 'active.company', 'can:isCompanyAdmin'])
     ->prefix('company')
     ->name('company.')
     ->group(function () {
+
+        // Front desk
+        Route::get('front-desk', [FrontDeskController::class, 'index'])
+            ->name('front-desk.index');
 
         // Properties
         Route::resource('properties', PropertyController::class)
