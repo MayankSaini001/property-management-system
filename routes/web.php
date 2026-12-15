@@ -9,6 +9,7 @@ use App\Http\Controllers\Company\InvoiceController;
 use App\Http\Controllers\Company\PaymentController;
 use App\Http\Controllers\Company\PropertyController;
 use App\Http\Controllers\Company\RatePlanController;
+use App\Http\Controllers\Company\RatePlanRestrictionController;
 use App\Http\Controllers\Company\RatePlanSeasonController;
 use App\Http\Controllers\Company\ReservationController;
 use App\Http\Controllers\Company\RoomTypeController;
@@ -137,6 +138,18 @@ Route::middleware(['auth', 'verified', 'active.company', 'can:isCompanyAdmin'])
             ->name('rate-plan-seasons.update');
         Route::delete('seasons/{season}', [RatePlanSeasonController::class, 'destroy'])
             ->name('rate-plan-seasons.destroy');
+
+        // Restrictions of a rate plan
+        Route::get('rate-plans/{ratePlan}/restrictions/create', [RatePlanRestrictionController::class, 'create'])
+            ->name('rate-plan-restrictions.create');
+        Route::post('rate-plans/{ratePlan}/restrictions', [RatePlanRestrictionController::class, 'store'])
+            ->name('rate-plan-restrictions.store');
+        Route::get('restrictions/{restriction}/edit', [RatePlanRestrictionController::class, 'edit'])
+            ->name('rate-plan-restrictions.edit');
+        Route::put('restrictions/{restriction}', [RatePlanRestrictionController::class, 'update'])
+            ->name('rate-plan-restrictions.update');
+        Route::delete('restrictions/{restriction}', [RatePlanRestrictionController::class, 'destroy'])
+            ->name('rate-plan-restrictions.destroy');
 
         // Reservations ("create" must stay above "{reservation}")
         Route::get('reservations', [ReservationController::class, 'index'])

@@ -152,8 +152,10 @@ class RatePlanController extends Controller
 
         $seasons = $ratePlan->seasons()->with('prices')->orderBy('start_date')->get();
 
+        $restrictions = $ratePlan->restrictions()->orderBy('start_date')->orderBy('id')->get();
+
         // Price calculator: shows the price of a stay, night by night.
-        $test = ['submitted' => false, 'errors' => [], 'target' => null, 'result' => null];
+        $test = ['submitted' => false, 'errors' => [], 'target' => null, 'result' => null, 'violations' => []];
 
         if ($request->filled('test_target') || $request->filled('test_in') || $request->filled('test_out')) {
             $test['submitted'] = true;
@@ -184,10 +186,17 @@ class RatePlanController extends Controller
             } else {
                 $target = $targets->firstWhere('id', (int) $request->input('test_target'));
 
-
-                
                 $test['target'] = $target;
                 $test['result'] = $this->pricing->quoteForTarget(
+                    $ratePlan,
+                    $isHotel ? 'room_type_id' : 'unit_id',
+                    $target->id,
+                    $request->input('test_in'),
+                    $request->input('test_out')
+                );
+
+                // The restrictions that apply to this stay (shown as a warning, the price is still calculated).
+                $test['violations'] = $this->pricing->restrictionViolationsForTarget(
                     $ratePlan,
                     $isHotel ? 'room_type_id' : 'unit_id',
                     $target->id,
@@ -204,6 +213,7 @@ class RatePlanController extends Controller
             'targets',
             'prices',
             'seasons',
+            'restrictions',
             'test'
         ));
     }

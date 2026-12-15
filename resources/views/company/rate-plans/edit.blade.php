@@ -187,6 +187,74 @@
                 <div class="h-4"></div>
             </div>
 
+            {{-- Restrictions --}}
+            <div class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-100">
+                <div class="flex flex-wrap items-center justify-between gap-3 px-6 pt-6">
+                    <div>
+                        <h4 class="text-sm font-semibold text-indigo-700">Restrictions</h4>
+                        <p class="mt-1 text-sm text-slate-500">
+                            Minimum and maximum stay, closed to arrival or departure, and stop sell dates. A booking must follow every restriction that applies to it.
+                        </p>
+                    </div>
+
+                    <a href="{{ route('company.rate-plan-restrictions.create', $ratePlan) }}"
+                        class="rounded-xl bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 ring-1 ring-indigo-100 transition hover:bg-indigo-100">
+                        + Add Restriction
+                    </a>
+                </div>
+
+                @if ($restrictions->isEmpty())
+                    <div class="px-6 py-10 text-center">
+                        <p class="text-sm font-medium text-slate-700">No restrictions yet. Every stay is allowed.</p>
+                    </div>
+                @else
+                    <div class="mt-4 overflow-x-auto">
+                        <table class="min-w-full divide-y divide-slate-100">
+                            <thead class="bg-indigo-50/60">
+                                <tr>
+                                    <th class="{{ $th }}">Name</th>
+                                    <th class="{{ $th }}">Dates</th>
+                                    <th class="{{ $th }}">Applies To</th>
+                                    <th class="{{ $th }}">Rules</th>
+                                    <th class="{{ $th }}">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @foreach ($restrictions as $restriction)
+                                    @php
+                                        $restrictionTarget = $isHotel ? $restriction->room_type_id : $restriction->unit_id;
+                                        $targetName = $restrictionTarget ? $targets->firstWhere('id', $restrictionTarget)?->name : null;
+                                    @endphp
+
+                                    <tr class="transition hover:bg-indigo-50/40">
+                                        <td class="px-5 py-4 font-semibold text-slate-900">{{ $restriction->name ?: '-' }}</td>
+                                        <td class="px-5 py-4 text-sm text-slate-700">
+                                            {{ $restriction->start_date->format('d M Y') }} - {{ $restriction->end_date->format('d M Y') }}
+                                        </td>
+                                        <td class="px-5 py-4 text-sm text-slate-600">
+                                            {{ $targetName ?? ($isHotel ? 'All room types' : 'All villa units') }}
+                                        </td>
+                                        <td class="px-5 py-4">
+                                            <div class="flex flex-wrap gap-1">
+                                                @foreach ($restriction->ruleLabels() as $rule)
+                                                    <span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-rose-200">{{ $rule }}</span>
+                                                @endforeach
+                                            </div>
+                                        </td>
+                                        <td class="px-5 py-4">
+                                            <a href="{{ route('company.rate-plan-restrictions.edit', $restriction) }}"
+                                                class="rounded-lg bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 transition hover:bg-indigo-100">Edit</a>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+
+                <div class="h-4"></div>
+            </div>
+
             {{-- Price calculator --}}
             <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
                 <h4 class="text-sm font-semibold text-indigo-700">Price calculator</h4>
@@ -239,6 +307,21 @@
                             This plan has no base price for {{ $test['target']?->name }}. Set it in the base prices above.
                         </div>
                     @else
+                        @if (! empty($test['violations']))
+                            <div class="mt-5 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800 ring-1 ring-rose-100">
+                                <p class="font-semibold">A booking for these dates would be refused by the restrictions:</p>
+                                <ul class="mt-1 list-disc pl-5">
+                                    @foreach ($test['violations'] as $violation)
+                                        <li>{{ $violation }}</li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                        @else
+                            <div class="mt-5 rounded-xl bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700 ring-1 ring-emerald-100">
+                                No restriction stops a booking for these dates.
+                            </div>
+                        @endif
+
                         <div class="mt-5 overflow-hidden rounded-xl ring-1 ring-slate-100">
                             <table class="min-w-full divide-y divide-slate-100">
                                 <thead class="bg-indigo-50/60">

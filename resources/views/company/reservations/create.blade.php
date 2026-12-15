@@ -226,6 +226,12 @@
                                                                 </span>
                                                             </span>
                                                         </label>
+                                                    @elseif (isset($restricted[$unit->id]))
+                                                        <span class="block max-w-[12rem] cursor-not-allowed rounded-xl bg-rose-50 px-4 py-2.5 text-center text-sm font-semibold text-rose-400 ring-1 ring-rose-100"
+                                                            title="{{ implode(' ', $restricted[$unit->id]['reasons']) }}">
+                                                            {{ $unit->name }}
+                                                            <span class="block text-xs font-medium leading-tight text-rose-500">{{ $restricted[$unit->id]['reasons'][0] }}</span>
+                                                        </span>
                                                     @else
                                                         <span class="block cursor-not-allowed rounded-xl bg-slate-100 px-5 py-2.5 text-center text-sm font-semibold text-slate-400 ring-1 ring-slate-200"
                                                             title="No price is set for this room in the rate plan">

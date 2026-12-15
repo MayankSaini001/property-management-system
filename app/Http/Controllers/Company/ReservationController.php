@@ -138,6 +138,7 @@ class ReservationController extends Controller
         $searchErrors = [];
         $ratePlan = null;
         $quotes = [];
+        $restricted = [];
 
         if ($submitted) {
             $property = $properties->firstWhere('id', (int) $request->input('property_id'));
@@ -178,12 +179,15 @@ class ReservationController extends Controller
                 $ratePlan = $this->resolveRatePlan($ratePlans, $property->id, $request->input('rate_plan_id'));
 
                 if ($ratePlan) {
-                    $quotes = $this->pricing->quoteForUnits(
+                    $pricing = $this->pricing->quoteForUnits(
                         $ratePlan,
                         $search['available'],
                         $request->input('check_in'),
                         $request->input('check_out')
-                    )['quotes'];
+                    );
+
+                    $quotes = $pricing['quotes'];
+                    $restricted = $pricing['restricted'];
                 }
             }
         }
@@ -194,6 +198,7 @@ class ReservationController extends Controller
             'ratePlans',
             'ratePlan',
             'quotes',
+            'restricted',
             'search',
             'searchErrors',
             'submitted'
@@ -304,6 +309,16 @@ class ReservationController extends Controller
 
                 throw ValidationException::withMessages([
                     'unit_ids' => 'No price is set in this rate plan for: ' . $names . '.',
+                ]);
+            }
+
+            if (! empty($pricing['restricted'])) {
+                $reasons = collect($pricing['restricted'])->map(function ($row) {
+                    return $row['unit']->name . ' - ' . implode(' ', $row['reasons']);
+                })->implode('; ');
+
+                throw ValidationException::withMessages([
+                    'unit_ids' => 'This rate plan does not allow this stay: ' . $reasons,
                 ]);
             }
 
@@ -470,6 +485,7 @@ class ReservationController extends Controller
         $search = null;
         $searchErrors = [];
         $quotes = [];
+        $restricted = [];
         $unavailableCurrent = collect();
 
         if ($validator->fails()) {
@@ -479,7 +495,10 @@ class ReservationController extends Controller
             $search = $this->availability->search($property, $checkIn, $checkOut, $adults, $children, $reservation->id);
 
             if ($ratePlan) {
-                $quotes = $this->pricing->quoteForUnits($ratePlan, $search['available'], $checkIn, $checkOut)['quotes'];
+                $pricing = $this->pricing->quoteForUnits($ratePlan, $search['available'], $checkIn, $checkOut);
+
+                $quotes = $pricing['quotes'];
+                $restricted = $pricing['restricted'];
             }
 
             // Rooms of this booking that cannot be kept for the new dates.
@@ -519,6 +538,7 @@ class ReservationController extends Controller
             'search' => $search,
             'searchErrors' => $searchErrors,
             'quotes' => $quotes,
+            'restricted' => $restricted,
             'currentUnitIds' => $currentUnitIds,
             'unavailableCurrent' => $unavailableCurrent,
             'guests' => $guests,
@@ -659,6 +679,16 @@ class ReservationController extends Controller
 
                 throw ValidationException::withMessages([
                     'unit_ids' => 'No price is set in this rate plan for: ' . $names . '.',
+                ]);
+            }
+
+            if (! empty($pricing['restricted'])) {
+                $reasons = collect($pricing['restricted'])->map(function ($row) {
+                    return $row['unit']->name . ' - ' . implode(' ', $row['reasons']);
+                })->implode('; ');
+
+                throw ValidationException::withMessages([
+                    'unit_ids' => 'This rate plan does not allow this stay: ' . $reasons,
                 ]);
             }
 

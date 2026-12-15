@@ -65,4 +65,9 @@ class RatePlan extends Model
     {
         return $this->hasMany(RatePlanSeason::class);
     }
+
+    public function restrictions(): HasMany
+    {
+        return $this->hasMany(RatePlanRestriction::class);
+    }
 }
