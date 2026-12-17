@@ -182,9 +182,17 @@
                     <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <h4 class="text-sm font-semibold text-indigo-700">Price breakdown</h4>
-                            <span class="text-sm font-bold text-slate-800">
-                                Total {{ $reservation->currency }} {{ number_format((float) $reservation->total_amount, 2) }}
-                            </span>
+                            <div class="text-right text-sm">
+                                @if ((float) $reservation->tax_amount > 0)
+                                    <p class="text-slate-500">
+                                        Subtotal {{ $reservation->currency }} {{ number_format((float) $reservation->subtotal_amount, 2) }}
+                                        + Tax {{ number_format((float) $reservation->tax_amount, 2) }}
+                                    </p>
+                                @endif
+                                <p class="font-bold text-slate-800">
+                                    Total {{ $reservation->currency }} {{ number_format((float) $reservation->total_amount, 2) }}
+                                </p>
+                            </div>
                         </div>
 
                         @if ($reservation->items->every(fn ($item) => $item->nights->isEmpty()))
@@ -218,7 +226,15 @@
                                                                 Base price
                                                             @endif
                                                         </td>
-                                                        <td class="px-4 py-2 text-right font-medium text-slate-800">{{ number_format((float) $night->price, 2) }}</td>
+                                                        <td class="px-4 py-2 text-right font-medium text-slate-800">
+                                                            {{ number_format((float) $night->price, 2) }}
+                                                            @if ((float) $night->extra_amount > 0)
+                                                                <div class="text-xs font-normal text-slate-500">+ {{ number_format((float) $night->extra_amount, 2) }} extra guests</div>
+                                                            @endif
+                                                            @if ((float) $night->tax_amount > 0)
+                                                                <div class="text-xs font-normal text-slate-500">+ {{ number_format((float) $night->tax_amount, 2) }} {{ $night->tax_label }}</div>
+                                                            @endif
+                                                        </td>
                                                     </tr>
                                                 @endforeach
                                             </tbody>

@@ -14,6 +14,9 @@ class ReservationNight extends Model
         'unit_id',
         'stay_date',
         'price',
+        'extra_amount',
+        'tax_amount',
+        'tax_label',
         'price_type',
         'season_name',
     ];
@@ -21,6 +24,8 @@ class ReservationNight extends Model
     protected $casts = [
         'stay_date' => 'date',
         'price' => 'decimal:2',
+        'extra_amount' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
     ];
 
     public function reservation(): BelongsTo

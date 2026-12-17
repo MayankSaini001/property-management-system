@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\RatePlan;
 use App\Models\RatePlanPrice;
 use App\Models\RatePlanRestriction;
+use App\Models\TaxRule;
 use App\Models\RatePlanSeason;
 use App\Models\Unit;
 use Carbon\Carbon;
@@ -12,10 +13,15 @@ use Carbon\Carbon;
 class PricingService
 {
     /**
+     * Active tax rules of a property, loaded once for every request.
+     */
+    private array $taxRuleCache = [];
+
+    /**
      * Price of one hotel room or villa unit for a stay, with a rate plan.
      * Returns null when the plan has no price for it.
      */
-    public function quote(RatePlan $ratePlan, Unit $unit, $checkIn, $checkOut): ?array
+    public function quote(RatePlan $ratePlan, Unit $unit, $checkIn, $checkOut, int $adults = 0, int $children = 0): ?array
     {
         $isHotel = $ratePlan->property->type === 'hotel';
 
@@ -27,25 +33,29 @@ class PricingService
             return null;
         }
 
-        return $this->quoteForTarget($ratePlan, $column, (int) $targetId, $checkIn, $checkOut);
+        return $this->quoteForTarget($ratePlan, $column, (int) $targetId, $checkIn, $checkOut, $adults, $children);
     }
 
     /**
      * Price of several rooms / units for the same stay.
+     * $adults and $children are the guests in every room.
      *
      * Units without a price in the plan are returned in "missing".
      * Units that the restrictions of the plan do not allow for this stay (minimum stay,
      * closed to arrival, stop sell...) are returned in "restricted" with the reasons.
+     * "total" includes the extra guest charges and the taxes.
      */
-    public function quoteForUnits(RatePlan $ratePlan, $units, $checkIn, $checkOut): array
+    public function quoteForUnits(RatePlan $ratePlan, $units, $checkIn, $checkOut, int $adults = 0, int $children = 0): array
     {
         $quotes = [];
         $missing = [];
         $restricted = [];
         $cents = 0;
+        $subtotalCents = 0;
+        $taxCents = 0;
 
         foreach ($units as $unit) {
-            $quote = $this->quote($ratePlan, $unit, $checkIn, $checkOut);
+            $quote = $this->quote($ratePlan, $unit, $checkIn, $checkOut, $adults, $children);
 
             if ($quote === null) {
                 $missing[] = $unit;
@@ -63,6 +73,8 @@ class PricingService
 
             $quotes[$unit->id] = $quote;
             $cents += $quote['cents'];
+            $subtotalCents += $quote['subtotal_cents'];
+            $taxCents += $quote['tax_cents'];
         }
 
         return [
@@ -71,6 +83,10 @@ class PricingService
             'restricted' => $restricted,
             'cents' => $cents,
             'total' => number_format($cents / 100, 2, '.', ''),
+            'subtotal_cents' => $subtotalCents,
+            'subtotal' => number_format($subtotalCents / 100, 2, '.', ''),
+            'tax_cents' => $taxCents,
+            'tax' => number_format($taxCents / 100, 2, '.', ''),
         ];
     }
 
@@ -155,13 +171,19 @@ class PricingService
      * Price of one room type (room_type_id) or villa unit (unit_id) for a stay.
      *
      * The stay covers the nights from check-in to the day before check-out.
-     * For every night the price is taken from the season that covers the night, if the
+     * For every night the room price is taken from the season that covers the night, if the
      * season has a price for this target. Otherwise the base price is used.
      * Friday and Saturday nights use the weekend price (see RatePlan::WEEKEND_DAYS).
      *
+     * Extra guests: every adult above the "included adults" of the price and every child
+     * is charged per night with the extra adult and extra child price.
+     *
+     * Tax: the active tax rules of the property are added on top of the night price
+     * (room price + extra guests), by the amount of the night.
+     *
      * Money is added in minor units (paise / cents) so no rounding error can happen.
      */
-    public function quoteForTarget(RatePlan $ratePlan, string $column, int $targetId, $checkIn, $checkOut): ?array
+    public function quoteForTarget(RatePlan $ratePlan, string $column, int $targetId, $checkIn, $checkOut, int $adults = 0, int $children = 0): ?array
     {
         $start = Carbon::parse($checkIn)->startOfDay();
         $end = Carbon::parse($checkOut)->startOfDay();
@@ -192,8 +214,17 @@ class PricingService
                 return $season->prices->isNotEmpty();
             });
 
+        // The charge for the extra guests is the same for every night of the stay.
+        $extraAdults = $adults > 0 ? max(0, $adults - (int) $base->included_adults) : 0;
+
+        $extraCents = (int) round($extraAdults * ((float) $base->extra_adult_price) * 100)
+            + (int) round($children * ((float) $base->extra_child_price) * 100);
+
+        $taxRules = $this->taxRules((int) $ratePlan->property_id);
+
         $nights = [];
-        $cents = 0;
+        $subtotalCents = 0;
+        $taxCents = 0;
 
         for ($day = $start->copy(); $day->lt($end); $day->addDay()) {
             $weekend = in_array($day->dayOfWeek, RatePlan::WEEKEND_DAYS, true);
@@ -204,23 +235,59 @@ class PricingService
 
             $row = $season ? $season->prices->first() : $base;
             $price = $weekend ? $row->weekend_price : $row->weekday_price;
-            $amount = (int) round(((float) $price) * 100);
+            $roomCents = (int) round(((float) $price) * 100);
 
-            $cents += $amount;
+            $nightSubtotal = $roomCents + $extraCents;
+            $nightTax = 0;
+            $labels = [];
+
+            foreach ($taxRules as $rule) {
+                if ($rule->appliesTo($nightSubtotal)) {
+                    $nightTax += (int) round($nightSubtotal * ((float) $rule->rate) / 100);
+                    $labels[] = $rule->label();
+                }
+            }
+
+            $subtotalCents += $nightSubtotal;
+            $taxCents += $nightTax;
 
             $nights[] = [
                 'date' => $day->copy(),
                 'type' => $weekend ? 'weekend' : 'weekday',
                 'season' => $season?->name,
-                'price' => number_format($amount / 100, 2, '.', ''),
+                'price' => number_format($roomCents / 100, 2, '.', ''),
+                'extra' => number_format($extraCents / 100, 2, '.', ''),
+                'tax' => number_format($nightTax / 100, 2, '.', ''),
+                'tax_label' => $labels ? implode(' + ', $labels) : null,
             ];
         }
+
+        $totalCents = $subtotalCents + $taxCents;
 
         return [
             'nights' => $nights,
             'count' => count($nights),
-            'total' => number_format($cents / 100, 2, '.', ''),
-            'cents' => $cents,
+            'subtotal_cents' => $subtotalCents,
+            'subtotal' => number_format($subtotalCents / 100, 2, '.', ''),
+            'tax_cents' => $taxCents,
+            'tax' => number_format($taxCents / 100, 2, '.', ''),
+            'total' => number_format($totalCents / 100, 2, '.', ''),
+            'cents' => $totalCents,
         ];
+    }
+
+    /**
+     * The active tax rules of a property.
+     */
+    private function taxRules(int $propertyId)
+    {
+        if (! isset($this->taxRuleCache[$propertyId])) {
+            $this->taxRuleCache[$propertyId] = TaxRule::where('property_id', $propertyId)
+                ->where('status', 'active')
+                ->orderBy('id')
+                ->get();
+        }
+
+        return $this->taxRuleCache[$propertyId];
     }
 }

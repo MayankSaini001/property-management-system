@@ -29,6 +29,8 @@ class Reservation extends Model
         'adults',
         'children',
         'currency',
+        'subtotal_amount',
+        'tax_amount',
         'total_amount',
         'notes',
         'checked_in_at',
@@ -46,6 +48,8 @@ class Reservation extends Model
         'checked_out_at' => 'datetime',
         'no_show_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'subtotal_amount' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
         'total_amount' => 'decimal:2',
     ];
 

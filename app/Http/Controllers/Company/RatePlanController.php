@@ -164,10 +164,14 @@ class RatePlanController extends Controller
                 'test_target' => ['required', Rule::in($targets->pluck('id')->all())],
                 'test_in' => ['required', 'date'],
                 'test_out' => ['required', 'date', 'after:test_in'],
+                'test_adults' => ['nullable', 'integer', 'min:1', 'max:20'],
+                'test_children' => ['nullable', 'integer', 'min:0', 'max:20'],
             ], [], [
                 'test_target' => $isHotel ? 'room type' : 'unit',
                 'test_in' => 'check-in',
                 'test_out' => 'check-out',
+                'test_adults' => 'adults',
+                'test_children' => 'children',
             ]);
 
             $validator->after(function ($validator) use ($request) {
@@ -192,7 +196,9 @@ class RatePlanController extends Controller
                     $isHotel ? 'room_type_id' : 'unit_id',
                     $target->id,
                     $request->input('test_in'),
-                    $request->input('test_out')
+                    $request->input('test_out'),
+                    (int) $request->input('test_adults', 2),
+                    (int) $request->input('test_children', 0)
                 );
 
                 // The restrictions that apply to this stay (shown as a warning, the price is still calculated).
@@ -284,6 +290,9 @@ class RatePlanController extends Controller
             'prices' => ['nullable', 'array'],
             'prices.*.weekday' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
             'prices.*.weekend' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
+            'prices.*.included_adults' => ['nullable', 'integer', 'min:1', 'max:20'],
+            'prices.*.extra_adult' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
+            'prices.*.extra_child' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
         ]);
 
         $rows = $validated['prices'] ?? [];
@@ -323,6 +332,10 @@ class RatePlanController extends Controller
                         'company_id' => $ratePlan->company_id,
                         'weekday_price' => round((float) $weekday, 2),
                         'weekend_price' => round((float) $weekend, 2),
+                        // Empty means: 2 adults are included and the extra guests are free.
+                        'included_adults' => ($row['included_adults'] ?? '') !== '' ? (int) $row['included_adults'] : 2,
+                        'extra_adult_price' => round((float) ($row['extra_adult'] ?? 0), 2),
+                        'extra_child_price' => round((float) ($row['extra_child'] ?? 0), 2),
                     ]
                 );
             }

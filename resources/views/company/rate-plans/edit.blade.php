@@ -61,7 +61,7 @@
                         Base prices per night ({{ $isHotel ? 'per room type' : 'per villa unit' }})
                     </h4>
                     <p class="mt-1 text-sm text-slate-500">
-                        The weekend price is used for {{ $weekendNames }} nights. Leave both prices empty if this plan should not be used for that {{ $isHotel ? 'room type' : 'unit' }}.
+                        The weekend price is used for {{ $weekendNames }} nights. Every adult above the included adults and every child is charged per night with the extra prices (leave them empty for no charge). Leave the weekday and weekend prices empty if this plan should not be used for that {{ $isHotel ? 'room type' : 'unit' }}.
                     </p>
                 </div>
 
@@ -88,6 +88,9 @@
                                         <th class="{{ $th }}">Capacity</th>
                                         <th class="{{ $th }}">Weekday ({{ $property->currency }})</th>
                                         <th class="{{ $th }}">Weekend ({{ $property->currency }})</th>
+                                        <th class="{{ $th }}">Included adults</th>
+                                        <th class="{{ $th }}">Extra adult / night</th>
+                                        <th class="{{ $th }}">Extra child / night</th>
                                     </tr>
                                 </thead>
 
@@ -108,6 +111,24 @@
                                                 <input type="number" step="0.01" min="0" max="9999999.99"
                                                     name="prices[{{ $target->id }}][weekend]"
                                                     value="{{ old('prices.' . $target->id . '.weekend', $price?->weekend_price) }}"
+                                                    class="{{ $priceInput }}" placeholder="0.00">
+                                            </td>
+                                            <td class="px-5 py-4">
+                                                <input type="number" step="1" min="1" max="20"
+                                                    name="prices[{{ $target->id }}][included_adults]"
+                                                    value="{{ old('prices.' . $target->id . '.included_adults', $price?->included_adults ?? 2) }}"
+                                                    class="w-24 rounded-xl border-slate-200 bg-slate-50 text-sm text-slate-700 shadow-none focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100">
+                                            </td>
+                                            <td class="px-5 py-4">
+                                                <input type="number" step="0.01" min="0" max="9999999.99"
+                                                    name="prices[{{ $target->id }}][extra_adult]"
+                                                    value="{{ old('prices.' . $target->id . '.extra_adult', $price?->extra_adult_price) }}"
+                                                    class="{{ $priceInput }}" placeholder="0.00">
+                                            </td>
+                                            <td class="px-5 py-4">
+                                                <input type="number" step="0.01" min="0" max="9999999.99"
+                                                    name="prices[{{ $target->id }}][extra_child]"
+                                                    value="{{ old('prices.' . $target->id . '.extra_child', $price?->extra_child_price) }}"
                                                     class="{{ $priceInput }}" placeholder="0.00">
                                             </td>
                                         </tr>
@@ -261,7 +282,7 @@
                 <p class="mt-1 text-sm text-slate-500">Check the price of a stay, night by night, before using this plan for bookings.</p>
 
                 <form method="GET" action="{{ route('company.rate-plans.edit', $ratePlan) }}"
-                    class="mt-4 grid grid-cols-1 items-end gap-4 md:grid-cols-4">
+                    class="mt-4 grid grid-cols-1 items-end gap-4 md:grid-cols-6">
                     <div>
                         <label for="test_target" class="mb-1.5 block text-xs font-medium text-slate-500">{{ $isHotel ? 'Room type' : 'Villa unit' }}</label>
                         <select id="test_target" name="test_target"
@@ -282,6 +303,18 @@
                     <div>
                         <label for="test_out" class="mb-1.5 block text-xs font-medium text-slate-500">Check-out</label>
                         <input id="test_out" name="test_out" type="date" value="{{ request('test_out') }}"
+                            class="w-full rounded-xl border-slate-200 bg-slate-50 text-sm text-slate-700 shadow-none focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100">
+                    </div>
+
+                    <div>
+                        <label for="test_adults" class="mb-1.5 block text-xs font-medium text-slate-500">Adults</label>
+                        <input id="test_adults" name="test_adults" type="number" min="1" max="20" value="{{ request('test_adults', 2) }}"
+                            class="w-full rounded-xl border-slate-200 bg-slate-50 text-sm text-slate-700 shadow-none focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100">
+                    </div>
+
+                    <div>
+                        <label for="test_children" class="mb-1.5 block text-xs font-medium text-slate-500">Children</label>
+                        <input id="test_children" name="test_children" type="number" min="0" max="20" value="{{ request('test_children', 0) }}"
                             class="w-full rounded-xl border-slate-200 bg-slate-50 text-sm text-slate-700 shadow-none focus:border-indigo-400 focus:bg-white focus:ring-2 focus:ring-indigo-100">
                     </div>
 
@@ -329,7 +362,9 @@
                                         <th class="{{ $th }}">Night</th>
                                         <th class="{{ $th }}">Type</th>
                                         <th class="{{ $th }}">Price from</th>
-                                        <th class="{{ $th }} text-right">Price ({{ $property->currency }})</th>
+                                        <th class="{{ $th }} text-right">Room price</th>
+                                        <th class="{{ $th }} text-right">Extra guests</th>
+                                        <th class="{{ $th }} text-right">Tax</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-100">
@@ -345,12 +380,35 @@
                                                 @endif
                                             </td>
                                             <td class="px-5 py-3 text-right text-sm font-semibold text-slate-800">{{ number_format((float) $night['price'], 2) }}</td>
+                                            <td class="px-5 py-3 text-right text-sm text-slate-600">{{ (float) $night['extra'] > 0 ? number_format((float) $night['extra'], 2) : '-' }}</td>
+                                            <td class="px-5 py-3 text-right text-sm text-slate-600">
+                                                @if ((float) $night['tax'] > 0)
+                                                    {{ number_format((float) $night['tax'], 2) }}
+                                                    <div class="text-xs text-slate-400">{{ $night['tax_label'] }}</div>
+                                                @else
+                                                    -
+                                                @endif
+                                            </td>
                                         </tr>
                                     @endforeach
                                 </tbody>
                                 <tfoot class="bg-slate-50">
                                     <tr>
-                                        <td colspan="3" class="px-5 py-3 text-sm font-semibold text-slate-700">
+                                        <td colspan="5" class="px-5 py-2 text-sm text-slate-500">
+                                            Subtotal (rooms and extra guests)
+                                        </td>
+                                        <td class="px-5 py-2 text-right text-sm font-semibold text-slate-700">
+                                            {{ number_format((float) $test['result']['subtotal'], 2) }}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td colspan="5" class="px-5 py-2 text-sm text-slate-500">Tax</td>
+                                        <td class="px-5 py-2 text-right text-sm font-semibold text-slate-700">
+                                            {{ number_format((float) $test['result']['tax'], 2) }}
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td colspan="5" class="px-5 py-3 text-sm font-semibold text-slate-700">
                                             Total for {{ $test['result']['count'] }} night{{ $test['result']['count'] > 1 ? 's' : '' }}
                                         </td>
                                         <td class="px-5 py-3 text-right text-base font-bold text-indigo-700">

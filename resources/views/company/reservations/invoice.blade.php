@@ -20,6 +20,19 @@
         return $item->nights->isNotEmpty();
     });
 
+    // Tax added to the nights, added up by name (for example GST 12%).
+    $taxGroups = $reservation->items->flatMap(function ($item) {
+        return $item->nights;
+    })->filter(function ($night) {
+        return (float) $night->tax_amount > 0;
+    })->groupBy(function ($night) {
+        return $night->tax_label ?: 'Tax';
+    })->map(function ($group) {
+        return (int) round($group->sum(fn ($night) => (float) $night->tax_amount) * 100);
+    });
+
+    $subtotalCents = (int) round(((float) $reservation->subtotal_amount) * 100);
+
     $money = function (int $cents) use ($reservation) {
         return $reservation->currency . ' ' . number_format($cents / 100, 2);
     };
@@ -139,7 +152,12 @@
                                         <td class="px-4 py-2 text-slate-500">
                                             {{ ucfirst($night->price_type) }} night{{ $night->season_name ? ' - ' . $night->season_name : '' }}
                                         </td>
-                                        <td class="px-4 py-2 text-right text-slate-700">{{ number_format((float) $night->price, 2) }}</td>
+                                        <td class="px-4 py-2 text-right text-slate-700">
+                                            {{ number_format((float) $night->price, 2) }}
+                                            @if ((float) $night->extra_amount > 0)
+                                                <div class="text-xs text-slate-500">+ {{ number_format((float) $night->extra_amount, 2) }} extra guests</div>
+                                            @endif
+                                        </td>
                                     </tr>
                                 @endforeach
                             @endforeach
@@ -158,6 +176,18 @@
                 {{-- Totals --}}
                 <div class="mt-6 flex justify-end">
                     <dl class="w-full max-w-sm space-y-2 text-sm">
+                        @if ($taxGroups->isNotEmpty())
+                            <div class="flex justify-between">
+                                <dt class="text-slate-500">Subtotal</dt>
+                                <dd class="font-semibold text-slate-900">{{ $money($subtotalCents) }}</dd>
+                            </div>
+                            @foreach ($taxGroups as $taxName => $taxCents)
+                                <div class="flex justify-between">
+                                    <dt class="text-slate-500">{{ $taxName }}</dt>
+                                    <dd class="font-semibold text-slate-900">{{ $money($taxCents) }}</dd>
+                                </div>
+                            @endforeach
+                        @endif
                         <div class="flex justify-between">
                             <dt class="text-slate-500">Total charges</dt>
                             <dd class="font-semibold text-slate-900">{{ $money($totalCents) }}</dd>

@@ -183,7 +183,9 @@ class ReservationController extends Controller
                         $ratePlan,
                         $search['available'],
                         $request->input('check_in'),
-                        $request->input('check_out')
+                        $request->input('check_out'),
+                        (int) $request->input('adults'),
+                        (int) $request->input('children', 0)
                     );
 
                     $quotes = $pricing['quotes'];
@@ -302,7 +304,7 @@ class ReservationController extends Controller
             // 3. Work out the price of every room from the rate plan, with the latest prices.
             $ratePlan = RatePlan::with('property')->find($validated['rate_plan_id']);
 
-            $pricing = $this->pricing->quoteForUnits($ratePlan, $units, $checkIn, $checkOut);
+            $pricing = $this->pricing->quoteForUnits($ratePlan, $units, $checkIn, $checkOut, $adults, $children);
 
             if (! empty($pricing['missing'])) {
                 $names = collect($pricing['missing'])->pluck('name')->implode(', ');
@@ -337,6 +339,8 @@ class ReservationController extends Controller
                 'adults' => $adults * $units->count(),
                 'children' => $children * $units->count(),
                 'currency' => $property->currency,
+                'subtotal_amount' => $pricing['subtotal'],
+                'tax_amount' => $pricing['tax'],
                 'total_amount' => $pricing['total'],
                 'notes' => $validated['notes'] ?? null,
                 'created_by' => $request->user()->id,
@@ -369,6 +373,9 @@ class ReservationController extends Controller
                         'price' => $night['price'],
                         'price_type' => $night['type'],
                         'season_name' => $night['season'],
+                        'extra_amount' => $night['extra'],
+                        'tax_amount' => $night['tax'],
+                        'tax_label' => $night['tax_label'],
                         'created_at' => now(),
                         'updated_at' => now(),
                     ];
@@ -495,7 +502,7 @@ class ReservationController extends Controller
             $search = $this->availability->search($property, $checkIn, $checkOut, $adults, $children, $reservation->id);
 
             if ($ratePlan) {
-                $pricing = $this->pricing->quoteForUnits($ratePlan, $search['available'], $checkIn, $checkOut);
+                $pricing = $this->pricing->quoteForUnits($ratePlan, $search['available'], $checkIn, $checkOut, $adults, $children);
 
                 $quotes = $pricing['quotes'];
                 $restricted = $pricing['restricted'];
@@ -672,7 +679,7 @@ class ReservationController extends Controller
             // 3. Work out the new price.
             $ratePlan = RatePlan::with('property')->find($validated['rate_plan_id']);
 
-            $pricing = $this->pricing->quoteForUnits($ratePlan, $units, $checkIn, $checkOut);
+            $pricing = $this->pricing->quoteForUnits($ratePlan, $units, $checkIn, $checkOut, $adults, $children);
 
             if (! empty($pricing['missing'])) {
                 $names = collect($pricing['missing'])->pluck('name')->implode(', ');
@@ -713,6 +720,8 @@ class ReservationController extends Controller
                 'check_out' => $checkOut,
                 'adults' => $adults * $units->count(),
                 'children' => $children * $units->count(),
+                'subtotal_amount' => $pricing['subtotal'],
+                'tax_amount' => $pricing['tax'],
                 'total_amount' => $pricing['total'],
                 'notes' => $validated['notes'] ?? null,
             ]);
@@ -745,6 +754,9 @@ class ReservationController extends Controller
                         'price' => $night['price'],
                         'price_type' => $night['type'],
                         'season_name' => $night['season'],
+                        'extra_amount' => $night['extra'],
+                        'tax_amount' => $night['tax'],
+                        'tax_label' => $night['tax_label'],
                         'created_at' => now(),
                         'updated_at' => now(),
                     ];

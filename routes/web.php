@@ -13,6 +13,7 @@ use App\Http\Controllers\Company\RatePlanRestrictionController;
 use App\Http\Controllers\Company\RatePlanSeasonController;
 use App\Http\Controllers\Company\ReservationController;
 use App\Http\Controllers\Company\RoomTypeController;
+use App\Http\Controllers\Company\TaxRuleController;
 use App\Http\Controllers\Company\UnitController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
@@ -150,6 +151,20 @@ Route::middleware(['auth', 'verified', 'active.company', 'can:isCompanyAdmin'])
             ->name('rate-plan-restrictions.update');
         Route::delete('restrictions/{restriction}', [RatePlanRestrictionController::class, 'destroy'])
             ->name('rate-plan-restrictions.destroy');
+
+        // Taxes ("create" must stay above "{taxRule}")
+        Route::get('taxes', [TaxRuleController::class, 'index'])
+            ->name('taxes.index');
+        Route::get('taxes/create', [TaxRuleController::class, 'create'])
+            ->name('taxes.create');
+        Route::post('taxes', [TaxRuleController::class, 'store'])
+            ->name('taxes.store');
+        Route::get('taxes/{taxRule}/edit', [TaxRuleController::class, 'edit'])
+            ->name('taxes.edit');
+        Route::put('taxes/{taxRule}', [TaxRuleController::class, 'update'])
+            ->name('taxes.update');
+        Route::patch('taxes/{taxRule}/status', [TaxRuleController::class, 'toggleStatus'])
+            ->name('taxes.status');
 
         // Reservations ("create" must stay above "{reservation}")
         Route::get('reservations', [ReservationController::class, 'index'])

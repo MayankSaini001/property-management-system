@@ -26,10 +26,17 @@
                     </div>
                 </div>
 
-                <a href="{{ route('company.rate-plans.create') }}"
+                <div class="flex items-center gap-3">
+                    <a href="{{ route('company.taxes.index') }}"
+                        class="rounded-xl bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 ring-1 ring-indigo-100 transition hover:bg-indigo-100">
+                        Taxes
+                    </a>
+
+                    <a href="{{ route('company.rate-plans.create') }}"
                     class="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-600 hover:to-violet-600">
                     + New Rate Plan
                 </a>
+                </div>
             </div>
 
             @if (session('success'))
@@ -117,17 +124,14 @@
                                         @endif
                                     </td>
 
-
                                     <td class="px-5 py-4 text-sm text-slate-700">
                                         {{ $plan->property?->name }}
                                         <div class="text-xs text-slate-400">{{ $plan->property?->currency }}</div>
                                     </td>
 
-
                                     <td class="px-5 py-4 text-sm text-slate-600">
                                         {{ \App\Models\RatePlan::mealPlans()[$plan->meal_plan] ?? $plan->meal_plan }}
                                     </td>
-
 
                                     <td class="px-5 py-4">
                                         <span class="rounded-full px-2.5 py-1 text-xs font-medium ring-1
@@ -137,7 +141,6 @@
                                         </span>
                                     </td>
 
-
                                     <td class="px-5 py-4">
                                         <span class="rounded-full px-2.5 py-1 text-xs font-medium ring-1
                                             {{ $plan->isActive() ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-600 ring-slate-200' }}">
@@ -145,7 +148,6 @@
                                         </span>
                                     </td>
 
-                                    
                                     <td class="px-5 py-4">
                                         <div class="flex items-center gap-2">
                                             <a href="{{ route('company.rate-plans.edit', $plan) }}"
