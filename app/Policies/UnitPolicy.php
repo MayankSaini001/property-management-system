@@ -29,14 +29,14 @@ class UnitPolicy
      */
     public function update(User $user, Unit $unit): bool
     {
-        return $user->isCompanyAdmin()
+        return $user->isCompanyStaff()
             && $user->company_id !== null
             && (int) $user->company_id === (int) $unit->company_id;
     }
 
     private function ownsProperty(User $user, Property $property): bool
     {
-        return $user->isCompanyAdmin()
+        return $user->isCompanyStaff()
             && $user->company_id !== null
             && (int) $user->company_id === (int) $property->company_id;
     }

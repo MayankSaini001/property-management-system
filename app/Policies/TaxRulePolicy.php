@@ -12,12 +12,12 @@ class TaxRulePolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->isCompanyAdmin() && $user->company_id !== null;
+        return $user->isCompanyStaff() && $user->company_id !== null;
     }
 
     public function create(User $user): bool
     {
-        return $user->isCompanyAdmin() && $user->company_id !== null;
+        return $user->isCompanyStaff() && $user->company_id !== null;
     }
 
     /**
@@ -25,7 +25,7 @@ class TaxRulePolicy
      */
     public function update(User $user, TaxRule $taxRule): bool
     {
-        return $user->isCompanyAdmin()
+        return $user->isCompanyStaff()
             && $user->company_id !== null
             && (int) $user->company_id === (int) $taxRule->company_id;
     }

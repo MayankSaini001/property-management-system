@@ -12,7 +12,7 @@ class ReservationPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->isCompanyAdmin() && $user->company_id !== null;
+        return $user->isCompanyStaff() && $user->company_id !== null;
     }
 
     /**
@@ -20,7 +20,7 @@ class ReservationPolicy
      */
     public function create(User $user): bool
     {
-        return $user->isCompanyAdmin() && $user->company_id !== null;
+        return $user->isCompanyStaff() && $user->company_id !== null;
     }
 
     /**
@@ -41,7 +41,7 @@ class ReservationPolicy
 
     private function sameCompany(User $user, Reservation $reservation): bool
     {
-        return $user->isCompanyAdmin()
+        return $user->isCompanyStaff()
             && $user->company_id !== null
             && (int) $user->company_id === (int) $reservation->company_id;
     }

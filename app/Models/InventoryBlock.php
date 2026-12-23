@@ -14,11 +14,7 @@ class InventoryBlock extends Model
         'company_id',
         'property_id',
         'unit_id',
-        'block_type',
-        'start_date',
-        'end_date',
-        'reason',
-        'created_by',
+        
     ];
 
     protected $casts = [

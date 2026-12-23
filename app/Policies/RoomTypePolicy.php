@@ -29,14 +29,14 @@ class RoomTypePolicy
      */
     public function update(User $user, RoomType $roomType): bool
     {
-        return $user->isCompanyAdmin()
+        return $user->isCompanyStaff()
             && $user->company_id !== null
             && (int) $user->company_id === (int) $roomType->company_id;
     }
 
     private function ownsProperty(User $user, Property $property): bool
     {
-        return $user->isCompanyAdmin()
+        return $user->isCompanyStaff()
             && $user->company_id !== null
             && (int) $user->company_id === (int) $property->company_id;
     }

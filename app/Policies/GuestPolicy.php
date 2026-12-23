@@ -12,7 +12,7 @@ class GuestPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->isCompanyAdmin() && $user->company_id !== null;
+        return $user->isCompanyStaff() && $user->company_id !== null;
     }
 
     /**
@@ -20,7 +20,7 @@ class GuestPolicy
      */
     public function create(User $user): bool
     {
-        return $user->isCompanyAdmin() && $user->company_id !== null;
+        return $user->isCompanyStaff() && $user->company_id !== null;
     }
 
     /**
@@ -41,7 +41,7 @@ class GuestPolicy
 
     private function sameCompany(User $user, Guest $guest): bool
     {
-        return $user->isCompanyAdmin()
+        return $user->isCompanyStaff()
             && $user->company_id !== null
             && (int) $user->company_id === (int) $guest->company_id;
     }

@@ -12,7 +12,7 @@ class PropertyPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->isCompanyAdmin() && $user->company_id !== null;
+        return $user->isCompanyStaff() && $user->company_id !== null;
     }
 
     /**
@@ -20,7 +20,7 @@ class PropertyPolicy
      */
     public function create(User $user): bool
     {
-        return $user->isCompanyAdmin() && $user->company_id !== null;
+        return $user->isCompanyStaff() && $user->company_id !== null;
     }
 
     /**
@@ -28,7 +28,7 @@ class PropertyPolicy
      */
     public function update(User $user, Property $property): bool
     {
-        return $user->isCompanyAdmin()
+        return $user->isCompanyStaff()
             && $user->company_id !== null
             && (int) $user->company_id === (int) $property->company_id;
     }

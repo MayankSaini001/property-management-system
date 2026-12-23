@@ -12,7 +12,7 @@ class PaymentPolicy
      */
     public function viewAny(User $user): bool
     {
-        return $user->isCompanyAdmin() && $user->company_id !== null;
+        return $user->isCompanyStaff() && $user->company_id !== null;
     }
 
     /**
@@ -34,7 +34,7 @@ class PaymentPolicy
 
     private function sameCompany(User $user, Payment $payment): bool
     {
-        return $user->isCompanyAdmin()
+        return $user->isCompanyStaff()
             && $user->company_id !== null
             && (int) $user->company_id === (int) $payment->company_id;
     }
