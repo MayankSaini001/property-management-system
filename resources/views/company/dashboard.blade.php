@@ -57,21 +57,31 @@
                             {{ $properties->where('status', 'active')->count() }} active of {{ $properties->count() }} properties
                         </div>
 
-                        <a href="{{ route('company.properties.index') }}"
+                        @can('properties.manage')
+<a href="{{ route('company.properties.index') }}"
                             class="mt-4 inline-block text-sm font-medium text-neutral-800 underline hover:text-blue-700">Manage properties</a>
+@endcan
                     </div>
 
                     <div class="{{ $card }}">
                         <h3 class="{{ $title }}">Quick actions</h3>
                         <div class="mt-4 grid grid-cols-2 gap-3">
-                            <a href="{{ route('company.reservations.create', $propertyParams) }}"
+                            @can('reservations.manage')
+<a href="{{ route('company.reservations.create', $propertyParams) }}"
                                 class="rounded-lg border border-neutral-200 px-3 py-3 text-center text-sm font-medium text-neutral-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700">New reservation</a>
-                            <a href="{{ route('company.availability.index', $propertyParams) }}"
+@endcan
+                            @can('availability.view')
+<a href="{{ route('company.availability.index', $propertyParams) }}"
                                 class="rounded-lg border border-neutral-200 px-3 py-3 text-center text-sm font-medium text-neutral-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700">Availability</a>
-                            <a href="{{ route('company.calendar.index', $propertyParams) }}"
+@endcan
+                            @can('availability.view')
+<a href="{{ route('company.calendar.index', $propertyParams) }}"
                                 class="rounded-lg border border-neutral-200 px-3 py-3 text-center text-sm font-medium text-neutral-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700">Calendar</a>
-                            <a href="{{ route('company.guests.create') }}"
+@endcan
+                            @can('guests.manage')
+<a href="{{ route('company.guests.create') }}"
                                 class="rounded-lg border border-neutral-200 px-3 py-3 text-center text-sm font-medium text-neutral-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700">Add guest</a>
+@endcan
                         </div>
                     </div>
                 </div>
@@ -109,8 +119,12 @@
                     </div>
 
                     <div class="mt-auto space-y-2 pt-6">
-                        <a href="{{ route('company.calendar.index', $propertyParams) }}" class="{{ $link }}">Reservation calendar</a>
-                        <a href="{{ route('company.reservations.index') }}" class="{{ $link }}">All reservations</a>
+                        @can('availability.view')
+<a href="{{ route('company.calendar.index', $propertyParams) }}" class="{{ $link }}">Reservation calendar</a>
+@endcan
+                        @can('reservations.view')
+<a href="{{ route('company.reservations.index') }}" class="{{ $link }}">All reservations</a>
+@endcan
                     </div>
                 </div>
 
@@ -135,7 +149,9 @@
                     </dl>
 
                     <div class="mt-auto pt-6">
-                        <a href="{{ route('company.properties.index') }}" class="{{ $link }}">Rooms and blocks</a>
+                        @can('properties.manage')
+<a href="{{ route('company.properties.index') }}" class="{{ $link }}">Rooms and blocks</a>
+@endcan
                     </div>
                 </div>
 
@@ -159,7 +175,9 @@
                     </dl>
 
                     <div class="mt-auto pt-6">
-                        <a href="{{ route('company.guests.index') }}" class="{{ $link }}">Guest profiles</a>
+                        @can('guests.view')
+<a href="{{ route('company.guests.index') }}" class="{{ $link }}">Guest profiles</a>
+@endcan
                     </div>
                 </div>
             </div>
@@ -186,8 +204,12 @@
                     <h3 class="{{ $title }}">Payments</h3>
 
                     <div class="flex items-center gap-5">
-                        <a href="{{ route('company.payments.index') }}" class="{{ $link }}">All payments</a>
-                        <a href="{{ route('company.reservations.index') }}" class="{{ $link }}">Reservations</a>
+                        @can('payments.view')
+<a href="{{ route('company.payments.index') }}" class="{{ $link }}">All payments</a>
+@endcan
+                        @can('reservations.view')
+<a href="{{ route('company.reservations.index') }}" class="{{ $link }}">Reservations</a>
+@endcan
                     </div>
                 </div>
 

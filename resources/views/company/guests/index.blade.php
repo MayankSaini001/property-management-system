@@ -28,10 +28,12 @@
                     </div>
                 </div>
 
-                <a href="{{ route('company.guests.create') }}"
+                @can('guests.manage')
+<a href="{{ route('company.guests.create') }}"
                     class="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-600 hover:to-violet-600">
                     + Add Guest
                 </a>
+@endcan
             </div>
 
             @if (session('success'))
@@ -127,8 +129,10 @@
                                             <div class="flex items-center gap-2">
                                                 <a href="{{ route('company.guests.show', $guest) }}"
                                                     class="{{ $softBtn }} bg-sky-50 text-sky-700 hover:bg-sky-100">View</a>
-                                                <a href="{{ route('company.guests.edit', $guest) }}"
+                                                @can('guests.manage')
+<a href="{{ route('company.guests.edit', $guest) }}"
                                                     class="{{ $softBtn }} bg-indigo-50 text-indigo-700 hover:bg-indigo-100">Edit</a>
+@endcan
                                             </div>
                                         </td>
                                     </tr>
@@ -146,8 +150,10 @@
                                                 <p class="text-sm text-slate-500">Try a different name, email or phone number.</p>
                                             @else
                                                 <p class="mt-3 text-sm font-medium text-slate-700">No guests yet.</p>
-                                                <a href="{{ route('company.guests.create') }}"
+                                                @can('guests.manage')
+<a href="{{ route('company.guests.create') }}"
                                                     class="text-sm font-semibold text-indigo-600 hover:text-indigo-800">+ Add your first guest</a>
+@endcan
                                             @endif
                                         </td>
                                     </tr>

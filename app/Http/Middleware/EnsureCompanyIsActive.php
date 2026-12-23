@@ -13,18 +13,26 @@ class EnsureCompanyIsActive
     {
         $user = $request->user();
 
-        if ($user && $user->isCompanyAdmin() && $user->company?->status !== 'active') {
-            Auth::guard('web')->logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
+        if ($user && $user->isCompanyStaff() && $user->company?->status !== 'active') {
+            return $this->logout($request, 'Your company account is inactive. Please contact support.');
+        }
 
-            return redirect()
-                ->route('login')
-                ->withErrors([
-                    'email' => 'Your company account is inactive. Please contact support.',
-                ]);
+        // A staff account that was switched off by the Company Admin.
+        if ($user && ($user->status ?? 'active') === 'inactive') {
+            return $this->logout($request, 'Your account is inactive. Please contact your administrator.');
         }
 
         return $next($request);
+    }
+
+    private function logout(Request $request, string $message): Response
+    {
+        Auth::guard('web')->logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()
+            ->route('login')
+            ->withErrors(['email' => $message]);
     }
 }

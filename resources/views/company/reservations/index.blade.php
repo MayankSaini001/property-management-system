@@ -43,10 +43,12 @@
                     </div>
                 </div>
 
-                <a href="{{ route('company.reservations.create') }}"
+                @can('reservations.manage')
+<a href="{{ route('company.reservations.create') }}"
                     class="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-600 hover:to-violet-600">
                     + New Reservation
                 </a>
+@endcan
             </div>
 
             @if (session('success'))
@@ -222,8 +224,10 @@
                                                 <p class="text-sm text-slate-500">Try a different reference or name, or clear the filters.</p>
                                             @else
                                                 <p class="mt-3 text-sm font-medium text-slate-700">No reservations yet.</p>
-                                                <a href="{{ route('company.reservations.create') }}"
+                                                @can('reservations.manage')
+<a href="{{ route('company.reservations.create') }}"
                                                     class="text-sm font-semibold text-indigo-600 hover:text-indigo-800">+ Create your first reservation</a>
+@endcan
                                             @endif
                                         </td>
                                     </tr>

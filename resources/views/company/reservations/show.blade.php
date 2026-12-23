@@ -48,7 +48,7 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-3">
-                    @if ($reservation->editMode())
+                    @if ($reservation->editMode() && auth()->user()->can('reservations.manage'))
                         <a href="{{ route('company.reservations.edit', $reservation) }}"
                             class="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-indigo-700 shadow-sm ring-1 ring-indigo-200 transition hover:bg-indigo-50">
                             Edit booking
@@ -312,7 +312,8 @@
                         </div>
 
                         @if ($payable && $totalCents > 0 && $balanceCents > 0)
-                            <form method="POST" action="{{ route('company.payments.store', $reservation) }}"
+                            @can('payments.record')
+<form method="POST" action="{{ route('company.payments.store', $reservation) }}"
                                 class="mt-5 grid grid-cols-1 gap-4 rounded-xl border border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-2">
                                 @csrf
 
@@ -357,6 +358,7 @@
                                     </button>
                                 </div>
                             </form>
+@endcan
                         @elseif ($isClosedBooking)
                             <p class="mt-5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500">
                                 This reservation is {{ $reservation->status === 'cancelled' ? 'cancelled' : 'marked as no-show' }}, so new payments cannot be added.
@@ -371,7 +373,7 @@
                         @endif
 
                         {{-- Refund --}}
-                        @if ($paidCents > 0)
+                        @if ($paidCents > 0 && auth()->user()->can('payments.refund'))
                             <details class="mt-4 rounded-xl border border-amber-100 bg-amber-50/40 p-4"
                                 @if ($isClosedBooking || $errors->has('refund_amount') || $errors->has('refund_reason')) open @endif>
                                 <summary class="cursor-pointer text-sm font-semibold text-amber-700">
@@ -470,7 +472,7 @@
                                                         <a href="{{ route('company.payments.receipt', $payment) }}"
                                                             class="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-100">Receipt</a>
 
-                                                        @if (! $payment->isVoided())
+                                                        @if (! $payment->isVoided() && auth()->user()->can('payments.refund'))
                                                             <form method="POST" action="{{ route('company.payments.void', $payment) }}"
                                                                 onsubmit="const reason = prompt('Reason for voiding this entry?'); if (!reason) { return false; } this.void_reason.value = reason; return true;">
                                                                 @csrf
@@ -517,7 +519,7 @@
                     @endif
 
                     {{-- Front desk actions --}}
-                    @if ($reservation->canCheckIn())
+                    @if ($reservation->canCheckIn() && auth()->user()->can('reservations.manage'))
                         <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
                             <h4 class="text-sm font-semibold text-indigo-700">Front desk</h4>
                             <p class="mt-1 text-sm text-slate-500">Check the guest in when they arrive, or mark the booking as no-show if they do not come.</p>
@@ -546,7 +548,7 @@
                         </div>
                     @endif
 
-                    @if ($reservation->canCheckOut())
+                    @if ($reservation->canCheckOut() && auth()->user()->can('reservations.manage'))
                         <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
                             <h4 class="text-sm font-semibold text-indigo-700">Front desk</h4>
                             <p class="mt-1 text-sm text-slate-500">
@@ -588,7 +590,7 @@
                         </div>
                     @endif
 
-                    @if ($reservation->isCancellable())
+                    @if ($reservation->isCancellable() && auth()->user()->can('reservations.manage'))
                         <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-100">
                             <h4 class="text-sm font-semibold text-rose-700">Cancel reservation</h4>
                             <p class="mt-1 text-sm text-slate-500">The rooms become available again for these dates.</p>

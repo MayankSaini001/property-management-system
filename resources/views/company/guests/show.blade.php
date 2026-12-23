@@ -33,15 +33,19 @@
                 </div>
 
                 <div class="flex items-center gap-3">
-                    <a href="{{ route('company.reservations.create', ['guest' => $guest->id]) }}"
+                    @can('reservations.manage')
+<a href="{{ route('company.reservations.create', ['guest' => $guest->id]) }}"
                         class="rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-600 hover:to-violet-600">
                         + New Reservation
                     </a>
+@endcan
 
-                    <a href="{{ route('company.guests.edit', $guest) }}"
+                    @can('guests.manage')
+<a href="{{ route('company.guests.edit', $guest) }}"
                         class="rounded-xl bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 ring-1 ring-indigo-100 transition hover:bg-indigo-100">
                         Edit Guest
                     </a>
+@endcan
                 </div>
             </div>
 
