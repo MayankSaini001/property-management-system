@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Company\ReportController;
 use App\Http\Controllers\Company\AvailabilityController;
 use App\Http\Controllers\Company\CalendarController;
 use App\Http\Controllers\Company\FrontDeskController;
@@ -240,6 +241,20 @@ Route::middleware(['auth', 'verified', 'active.company', 'can:isCompanyStaff'])
                 ->name('payments.refund');
             Route::patch('payments/{payment}/void', [PaymentController::class, 'void'])
                 ->name('payments.void');
+        });
+
+                // Reports and CSV exports
+        Route::middleware('can:reports.view')->group(function () {
+            Route::get('reports', [ReportController::class, 'index'])
+                ->name('reports.index');
+            Route::get('reports/occupancy', [ReportController::class, 'occupancy'])
+                ->name('reports.occupancy');
+            Route::get('reports/revenue', [ReportController::class, 'revenue'])
+                ->name('reports.revenue');
+            Route::get('reports/payments', [ReportController::class, 'payments'])
+                ->name('reports.payments');
+            Route::get('reports/bookings', [ReportController::class, 'bookings'])
+                ->name('reports.bookings');
         });
     });
 

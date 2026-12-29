@@ -20,6 +20,7 @@
         $navLinks[] = ['label' => 'Rates', 'route' => 'company.rate-plans.index', 'active' => 'company.rate-plans.*'];
         $navLinks[] = ['label' => 'Payments', 'route' => 'company.payments.index', 'active' => 'company.payments.*'];
         $navLinks[] = ['label' => 'Front Desk', 'route' => 'company.front-desk.index', 'active' => 'company.front-desk.*'];
+        ['permission' => 'reports.view', 'label' => 'Reports', 'route' => 'company.reports.index', 'active' => 'company.reports.*'];
     }
 
     $roleLabel = $authUser->isSuperAdmin() ? 'Super Admin' : 'Company Admin';
@@ -31,6 +32,7 @@
     <div class="max-w-none mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex justify-between h-16">
             <div class="flex items-center">
+
 
                 <!-- Brand -->
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
